@@ -623,7 +623,7 @@
   W.outcome = function (inc, choice, info, done) {
     info = info || {};
     if (!ST) { if (done) done(); return false; }
-    var S = ST, res = S.res || {}, att = S.att, def = S.def, ref = R.ref, type = inc.type, goalInc = type === 'offside' || type === 'goal_check', steps = [], cul = res.cul, vic = res.vic, card, kind, fk = att, spot, dirA = att === 0 ? 1 : -1, O;
+    var S = ST, res = S.res || {}, att = S.att, def = 1 - S.att, ref = R.ref, type = inc.type, goalInc = type === 'offside' || type === 'goal_check', steps = [], cul = res.cul, vic = res.vic, card, kind, fk = att, spot, dirA = att === 0 ? 1 : -1, O;
     if (S.var) W.varClose();
     S.ovOn = false; S.tagsOn = false; ovUpdate(0); S.tags.forEach(function (g) { g.sp.visible = false; });
     S.actors.forEach(function (p) { p.speed = 0; p.vx = p.vz = 0; });

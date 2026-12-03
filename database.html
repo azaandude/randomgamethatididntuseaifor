@@ -28,6 +28,9 @@ nav{background:rgba(7,7,15,.96);backdrop-filter:blur(20px);border-bottom:1px sol
 .nbtn:hover{background:rgba(255,255,255,.12);}
 
 .wrap{max-width:1100px;margin:0 auto;padding:24px 16px 80px;position:relative;z-index:1;}
+.live-status{text-align:center;font-size:.64rem;font-weight:800;color:#8fa6d8;margin-top:5px;min-height:1em;cursor:pointer;}
+.live-status.bad{color:#fca5a5;}
+.hidden{display:none!important;}                       /* the tab panes use this class: without it every tab was on screen at once */
 
 .hero{text-align:center;padding:24px 0 32px;}
 .hero-title{font-family:'Bangers',cursive;font-size:clamp(2.2rem,6vw,4rem);letter-spacing:6px;
@@ -220,6 +223,7 @@ input::placeholder,textarea::placeholder{color:#55558a!important;}
 <link rel="manifest" href="manifest.json">
 <meta name="theme-color" content="#07070f">
 <script src="nom-net.js"></script>
+<script src="dbupdate.js" data-auto="1" data-delay="2500" data-max="3" data-toast="0"></script>
 </head>
 <body>
 
@@ -237,6 +241,7 @@ input::placeholder,textarea::placeholder{color:#55558a!important;}
     <div class="hero-title">⚽ FOOTBALL DATABASE</div>
     <div class="hero-sub">20 Leagues Across 4 Continents · Full UK Pyramid · 70+ National Teams · 1,300+ Players</div>
     <div style="text-align:center;font-size:.62rem;font-weight:800;color:var(--muted);margin-top:6px;" id="freshnessNote"></div>
+    <div class="live-status" id="liveStatus" title="Open Live updates" onclick="showTab('updates',document.querySelector('.dtab:nth-child(5)'))"></div>
   </div>
 
   <!-- SEARCH -->
@@ -259,6 +264,7 @@ input::placeholder,textarea::placeholder{color:#55558a!important;}
     <div class="dtab" onclick="showTab('nations',this)">🌍 National Teams</div>
     <div class="dtab" onclick="showTab('players',this)">⭐ Top Players</div>
     <div class="dtab" onclick="showTab('search',this)">🔍 Search Results</div>
+    <div class="dtab" onclick="showTab('updates',this)">🔄 Live updates</div>
     <div class="dtab" onclick="showTab('phrases',this)">🎙️ Phrase Bank</div>
   </div>
 
@@ -276,6 +282,9 @@ input::placeholder,textarea::placeholder{color:#55558a!important;}
 
   <!-- SEARCH PANE -->
   <div id="pane-search" class="hidden fadein"></div>
+
+  <!-- LIVE UPDATES PANE -->
+  <div id="pane-updates" class="hidden fadein"></div>
 
   <!-- PHRASE BANK PANE -->
   <div id="pane-phrases" class="hidden fadein"></div>
@@ -299,10 +308,11 @@ var SELECTED = null;
 
 function showTab(tab, btn) {
   CURRENT_TAB = tab;
-  ['leagues','nations','players','search','phrases'].forEach(function(t){
+  ['leagues','nations','players','search','updates','phrases'].forEach(function(t){
     document.getElementById('pane-'+t).classList.add('hidden');
   });
   document.getElementById('pane-'+tab).classList.remove('hidden');
+  if(tab==='updates') renderUpdates();
   document.querySelectorAll('.dtab').forEach(function(b){b.classList.remove('active');});
   if(btn) btn.classList.add('active');
   hideDetail();
@@ -341,6 +351,20 @@ function toggleLeague(header) {
   header.classList.toggle('open');
 }
 
+// manager, ground, map link and history: only present once a live update has filled them in
+function clubExtras(club) {
+  var bits = [];
+  if(club.manager) bits.push('👔 Manager: <b style="color:var(--text)">'+escH(club.manager)+'</b>');
+  if(club.venue && String(club.venue).toLowerCase()!==String(club.stadium||'').toLowerCase()) bits.push('🏟️ Wikidata names the ground <b style="color:var(--text)">'+escH(club.venue)+'</b>');
+  if(typeof club.lat==='number' && typeof club.lng==='number') bits.push('📍 <a href="https://www.openstreetmap.org/?mlat='+club.lat+'&amp;mlon='+club.lng+'#map=16/'+club.lat+'/'+club.lng+'" target="_blank" rel="noopener" style="color:var(--a5)">on the map ('+club.lat.toFixed(3)+', '+club.lng.toFixed(3)+')</a>');
+  if(club.live) bits.push('🔄 live data from '+new Date(club.live).toLocaleDateString(undefined,{day:'numeric',month:'short',year:'numeric'}));
+  var out = bits.length ? '<div style="font-size:.74rem;font-weight:700;color:var(--muted);line-height:1.9;margin-bottom:10px">'+bits.join(' · ')+'</div>' : '';
+  if(club.blurb) out += '<div style="font-size:.76rem;font-weight:700;color:#b9b9dd;line-height:1.7;margin:0 0 12px;padding:10px 12px;border-left:3px solid var(--a5);background:rgba(59,130,246,.06);border-radius:0 8px 8px 0">'
+    +escH(club.blurb)+(club.wiki?' <a href="https://en.wikipedia.org/wiki/'+encodeURIComponent(club.wiki)+'" target="_blank" rel="noopener" style="color:var(--a5);white-space:nowrap">Wikipedia ↗</a>':'')
+    +'<div style="font-size:.56rem;color:var(--muted);margin-top:4px">Text from Wikipedia, CC BY-SA</div></div>';
+  return out;
+}
+
 function showClub(leagueId, clubName) {
   var league = DB.leagues.find(function(l){return l.id===leagueId;});
   if(!league) return;
@@ -360,10 +384,10 @@ function showClub(leagueId, clubName) {
       + club.players.map(function(p){
           var posClass = p.pos==='GK'?'pos-gk':p.pos.indexOf('B')!==-1||p.pos==='CB'?'pos-def':p.pos==='ST'||p.pos==='CF'||p.pos.indexOf('W')!==-1?'pos-fwd':'pos-mid';
           var statBar = function(v){ return '<div class="stat-bar"><div class="sbar"><div class="sbar-fill" style="width:'+v+'%;background:'+(v>=85?'#06ffa5':v>=70?'#ffd23f':v>=55?'#ff6b35':'#ef4444')+'"></div></div><span style="font-size:.65rem;font-weight:900;min-width:22px">'+v+'</span></div>'; };
-          return '<tr><td style="font-weight:900">'+escH(p.name)+'</td>'
+          return '<tr><td style="font-weight:900">'+escH(p.name)+(p.moved?' <span title="Transfer found on Wikidata" style="font-size:.7rem;color:var(--a3)">↔</span>':'')+'</td>'
             +'<td><span class="pos-badge '+posClass+'">'+p.pos+'</span></td>'
             +'<td>'+p.nat+'</td><td>'+p.age+'</td>'
-            +'<td style="font-family:Bangers,cursive;font-size:1rem;color:var(--a2)">'+p.ovr+'</td>'
+            +'<td style="font-family:Bangers,cursive;font-size:1rem;color:var(--a2)">'+p.ovr+(p.est?'<sup title="Estimated rating: Wikidata has no ratings, so this is worked out from the club\'s level and the position" style="font-family:Nunito,sans-serif;font-size:.5rem;color:var(--muted);margin-left:2px">est.</sup>':'')+'</td>'
             +'<td>'+statBar(p.pac)+'</td><td>'+statBar(p.sho)+'</td><td>'+statBar(p.pas)+'</td>'
             +'<td>'+statBar(p.dri)+'</td><td>'+statBar(p.def)+'</td><td>'+statBar(p.phy)+'</td></tr>';
         }).join('')
@@ -377,6 +401,7 @@ function showClub(leagueId, clubName) {
     +'<div class="dp-sub">'+escH(club.city)+' · '+league.name+' · '+escH(club.stadium)+' · Cap: '+club.cap.toLocaleString()+'</div></div>'
     +'<button onclick="hideDetail()" style="margin-left:auto;background:rgba(255,255,255,.07);border:1px solid var(--border);border-radius:7px;padding:5px 11px;color:var(--muted);cursor:pointer;font-size:.75rem">✕</button>'
     +'</div>'
+    +clubExtras(club)
     +statsHtml + playersHtml;
   dp.style.display='block';
   dp.classList.add('show');
@@ -510,7 +535,7 @@ function renderSearchResults(results, q) {
           +'<div class="club-rating" style="margin-left:auto">⭐ '+r.data.rating+'</div></div>';
         if(r.type==='player') return '<div style="background:rgba(255,255,255,.03);border:1px solid rgba(255,255,255,.07);border-radius:10px;padding:11px 14px;display:flex;align-items:center;gap:12px;margin-bottom:6px;">'
           +'<span style="font-size:1.4rem">👤</span>'
-          +'<div style="flex:1"><div style="font-weight:900;font-size:.86rem">'+escH(r.data.name)+' '+r.data.nat+'</div>'
+          +'<div style="flex:1"><div style="font-weight:900;font-size:.86rem">'+escH(r.data.name)+' '+r.data.nat+(r.data.est?' <sup style="font-size:.5rem;color:var(--muted)">est.</sup>':'')+'</div>'
           +'<div style="font-size:.65rem;color:var(--muted);font-weight:700">'+r.data.pos+' · '+escH(r.data.club)+' · '+r.data.league+'</div></div>'
           +'<div style="font-family:Bangers,cursive;font-size:1.2rem;color:var(--a2)">'+r.data.ovr+'</div></div>';
         if(r.type==='nation') return '<div class="nation-card" style="display:inline-flex;align-items:center;gap:10px;text-align:left;width:100%;padding:11px 14px;margin-bottom:6px" onclick="showNation(\''+escH(r.data.name)+'\')">'
@@ -564,6 +589,7 @@ function renderPhraseBank() {
 }
 
 // Init
+document.getElementById('pane-search').innerHTML = '<div style="text-align:center;padding:40px 20px;color:var(--muted);font-weight:700">Type in the search box above to find clubs, players and nations.</div>';
 if (!DB) {
   document.getElementById('pane-leagues').innerHTML = '<div style="text-align:center;padding:50px 20px;color:var(--muted);font-size:.9rem;font-weight:700;">⚠️ Database failed to load.<br><br>Make sure <code style="color:var(--a3);background:rgba(255,255,255,.06);padding:2px 8px;border-radius:6px;">database.js</code> is uploaded in the <b>same folder</b> as this file, then refresh the page.</div>';
   document.getElementById('countLeagues').textContent = '0';
@@ -574,15 +600,70 @@ if (!DB) {
   renderLeagues(DB.leagues);
   renderNations();
   renderTopPlayers();
+  renderCounts();
+  renderPhraseBank();
+  renderFreshness();
+  wireLive();
+}
+
+// ── LIVE UPDATES ──────────────────────────────────────────────
+function renderCounts() {
   document.getElementById('countLeagues').textContent = DB.leagues.length;
   document.getElementById('countClubs').textContent = DB.leagues.reduce(function(t,l){return t+l.clubs.length;},0);
   document.getElementById('countNations').textContent = DB.nations.length;
   var totalPlayers = DB.leagues.reduce(function(t,l){return t+l.clubs.reduce(function(t2,c){return t2+c.players.length;},0);},0);
   document.getElementById('countPlayers').textContent = totalPlayers+'+';
-  renderPhraseBank();
-  if (DB.meta) {
-    document.getElementById('freshnessNote').textContent = '📅 Squad data last verified ' + DB.meta.lastFullReview + ' — ask Claude to refresh any league anytime.';
+}
+function renderFreshness() {
+  var el = document.getElementById('freshnessNote');
+  if (!DB || !DB.meta) return;
+  var t = '📅 Built-in data verified ' + DB.meta.lastFullReview + '.';
+  var lv = DB.meta.live;
+  if (lv && lv.when) t += ' 🔄 Live update ' + new Date(lv.when).toLocaleDateString(undefined,{day:'numeric',month:'short',year:'numeric'}) + ': ' + lv.clubs + ' clubs refreshed, +' + lv.added + ' players, ' + lv.moved + ' transfers.';
+  else t += ' It refreshes itself from Wikidata in the background (details in “Live updates”).';
+  el.textContent = t;
+}
+// after an update the data in memory has changed: redraw what is on screen (open leagues stay open)
+function refreshAll() {
+  if (!DB) return;
+  var open = [].map.call(document.querySelectorAll('#pane-leagues .league-header.open .league-name'), function(n){ return n.textContent; });
+  renderLeagues(DB.leagues);
+  [].forEach.call(document.querySelectorAll('#pane-leagues .league-header'), function(h){
+    var n = h.querySelector('.league-name'); if (n && open.indexOf(n.textContent) >= 0) h.classList.add('open');
+  });
+  renderTopPlayers();
+  renderCounts();
+  if (window.NOMUP && DB.meta) {
+    var s = NOMUP.status();
+    DB.meta.live = DB.meta.live || {};
+    DB.meta.live.when = s.when; DB.meta.live.clubs = s.clubsLive; DB.meta.live.added = s.added; DB.meta.live.moved = s.moves;
   }
+  renderFreshness();
+}
+// ── the background update, in plain sight ─────────────────────
+function setLive(txt, bad) {
+  var el = document.getElementById('liveStatus'); if (!el) return;
+  el.textContent = txt || ''; el.className = 'live-status' + (bad ? ' bad' : '');
+}
+function wireLive() {
+  if (!window.NOMUP) return;
+  try {
+    var c = NOMUP.status().cfg;
+    if (!c.auto) setLive('🔄 Auto-update is switched off (switch it on in Live updates).');
+    else if (c.autoAt) setLive('🔄 Auto-update · last check ' + new Date(c.autoAt).toLocaleString(undefined, {day:'numeric', month:'short', hour:'2-digit', minute:'2-digit'}) + ': ' + (c.autoNote || 'done'), !!c.lastErr);
+    else setLive('🔄 Auto-update is on: it starts a moment after this page opens.');
+  } catch (e) {}
+  NOMUP.onProgress(function (e) {
+    if (e.auto) { setLive('🔄 Auto-update: ' + e.msg, /fail|offline|could not|blocked/i.test(e.msg)); return; }
+    if (e.done) { if (e.stats && (e.stats.leagues || e.stats.facts || e.stats.added || e.stats.moved)) refreshAll(); return; }
+    setLive('🔄 Live update: ' + e.msg + (e.pct != null ? ' · ' + e.pct + '%' : ''));
+  });
+}
+var UPDATES_PANEL = null;
+function renderUpdates() {
+  var el = document.getElementById('pane-updates');
+  if (!window.NOMUP) { el.innerHTML = '<div style="text-align:center;padding:40px 20px;color:var(--muted);font-weight:700">⚠️ <code>dbupdate.js</code> is missing. Upload it in the same folder as this page.</div>'; return; }
+  if (UPDATES_PANEL) UPDATES_PANEL.redraw(); else UPDATES_PANEL = NOMUP.renderPanel(el, { onDone: refreshAll });
 }
 </script>
 </body>

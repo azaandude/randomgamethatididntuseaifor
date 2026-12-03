@@ -3,11 +3,13 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1.0">
-<title>NAME-O-MATIC — Referee Career (3D)</title>
+<title>NAME-O-MATIC — Referee Career (3D, 11 v 11)</title>
 <link href="fonts/fonts.css" rel="stylesheet">
 <script src="vendor/three.min.js"></script>
-<script src="vendor/GLTFLoader.js"></script>
 <script src="database.js"></script>
+<script src="nom3d.js"></script>
+<script src="ref3d.js"></script>
+<script src="ref3d_inc.js"></script>
 <style>
 *{box-sizing:border-box;margin:0;padding:0;}
 :root{--bg:#07070f;--card:#0e0e1ecc;--border:rgba(255,255,255,.18);--text:#eeeeff;--muted:#aaaadd;
@@ -81,10 +83,11 @@ nav{display:flex;align-items:center;gap:10px;padding:10px 4px;pointer-events:aut
   display:flex;align-items:center;justify-content:center;border:1.5px solid var(--border);opacity:.3;}
 .ach-badge.earned{opacity:1;background:rgba(255,210,63,.18);border-color:rgba(255,210,63,.45);box-shadow:0 0 10px rgba(255,210,63,.2);}
 
-.models-card{background:rgba(59,130,246,.06);border:1.5px solid rgba(59,130,246,.25);border-radius:14px;padding:16px;margin-bottom:14px;}
-.models-card-title{font-family:'Bangers',cursive;font-size:.95rem;letter-spacing:2px;color:var(--a5);margin-bottom:8px;}
-.models-card p{font-size:.72rem;font-weight:700;color:var(--muted);line-height:1.7;margin-bottom:6px;}
-.models-card code{background:rgba(255,255,255,.1);color:var(--a3);padding:2px 7px;border-radius:5px;font-size:.68rem;}
+.how-card{background:rgba(8,12,30,.88);border:1.5px solid rgba(59,130,246,.35);border-radius:14px;padding:16px;margin-bottom:14px;backdrop-filter:blur(10px);}
+.how-title{font-family:'Bangers',cursive;font-size:.95rem;letter-spacing:2px;color:var(--a5);margin-bottom:8px;}
+.how-card p{font-size:.74rem;font-weight:700;color:#c3c3e6;line-height:1.7;margin-bottom:6px;}
+.how-card b{color:var(--text);}
+.how-card kbd{background:rgba(255,255,255,.12);color:var(--a3);padding:1px 6px;border-radius:5px;font-size:.66rem;font-family:inherit;font-weight:800;}
 
 #matchTopHud{position:fixed;top:0;left:0;right:0;z-index:20;display:none;
   background:linear-gradient(180deg,rgba(0,0,0,.8),transparent);padding:10px 14px 24px;pointer-events:none;}
@@ -106,15 +109,7 @@ nav{display:flex;align-items:center;gap:10px;padding:10px 4px;pointer-events:aut
 #commentaryFeed div{padding:2px 0;}
 #commentaryFeed div:last-child{color:#fff;}
 
-#modelStatusPanel{position:fixed;top:60px;right:14px;z-index:20;display:none;
-  background:rgba(0,0,0,.55);backdrop-filter:blur(8px);border:1px solid var(--border);
-  border-radius:10px;padding:9px 12px;min-width:165px;}
-.model-status-row{display:flex;align-items:center;gap:6px;font-size:.6rem;font-weight:700;
-  color:var(--muted);padding:2px 0;white-space:nowrap;}
-.ms-label{color:#fff;flex-shrink:0;}
-.ms-text{margin-left:auto;font-size:.56rem;}
-
-.md-speed{position:fixed;bottom:14px;right:14px;z-index:20;display:none;gap:6px;}
+.md-speed{position:fixed;bottom:14px;right:14px;z-index:20;display:none;gap:6px;flex-wrap:wrap;justify-content:flex-end;align-items:center;max-width:min(620px,62vw);}
 .md-btn{font-family:'Fredoka One',cursive;font-size:.72rem;padding:9px 14px;border-radius:9px;
   border:1.5px solid var(--border);background:rgba(0,0,0,.55);color:var(--text);cursor:pointer;
   backdrop-filter:blur(8px);pointer-events:auto;}
@@ -178,6 +173,91 @@ nav{display:flex;align-items:center;gap:10px;padding:10px 4px;pointer-events:aut
 .cfp{position:fixed;pointer-events:none;border-radius:2px;top:-20px;z-index:999;}
 @keyframes cff{0%{transform:translateY(0) rotate(0);opacity:1;}100%{transform:translateY(110vh) rotate(720deg);opacity:0;}}
 
+/* ── referee 3D rebuild ── */
+.kit{display:inline-block;width:10px;height:10px;border-radius:50%;margin:0 7px;vertical-align:middle;border:1.5px solid rgba(255,255,255,.7);}
+.fixture-pill{max-width:96vw;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.md-group{display:flex;gap:5px;}
+.md-leave{border-color:rgba(239,68,68,.5);color:#fca5a5;}
+.hero{background:rgba(6,8,20,.6);backdrop-filter:blur(8px);border-radius:16px;padding:12px 16px 14px;margin-bottom:12px;}
+.hero-sub{color:#c9c9ee;}
+.md-btn{background:rgba(6,8,20,.78);}
+.md-btn.active{background:rgba(4,64,46,.94);}
+#commentaryFeed{background:rgba(6,8,20,.8);}
+body.in-match nav{display:none;}
+body.in-match #hud{pointer-events:none;overflow:hidden;}
+body.in-match .wrap{pointer-events:none;}
+body.in-match #incidentCard,body.in-match #feedbackOverlay{pointer-events:auto;}
+#feedbackOverlay{top:118px;transform:translateX(-50%);max-width:460px;width:92%;padding:12px 16px;border-radius:14px;pointer-events:auto;box-shadow:0 8px 30px rgba(0,0,0,.45);}
+#feedbackOverlay.correct{background:rgba(5,40,30,.9);border:2px solid rgba(6,255,165,.6);}
+#feedbackOverlay.wrong{background:rgba(48,12,16,.92);border:2px solid rgba(239,68,68,.6);}
+#feedbackOverlay .fb-title{font-size:1.2rem;margin-bottom:3px;}
+#feedbackOverlay .fb-desc{margin-bottom:8px;line-height:1.5;}
+#feedbackOverlay .fb-next{padding:6px 18px;font-size:.74rem;}
+#incBanner{position:fixed;left:50%;bottom:30px;transform:translateX(-50%);z-index:31;display:none;max-width:92vw;
+  background:rgba(14,14,30,.88);backdrop-filter:blur(10px);border:2px solid rgba(255,210,63,.55);border-radius:14px;padding:10px 20px;
+  font-family:'Bangers',cursive;font-size:1.05rem;letter-spacing:1.5px;color:var(--a2);text-align:center;
+  animation:bannerpulse 1.1s ease-in-out infinite alternate;pointer-events:none;}
+@keyframes bannerpulse{from{box-shadow:0 0 12px rgba(255,210,63,.08);}to{box-shadow:0 0 34px rgba(255,210,63,.38);}}
+#varPanel{position:fixed;bottom:0;left:0;right:0;z-index:35;display:none;background:linear-gradient(180deg,transparent,rgba(0,0,0,.86) 28%);padding:26px 12px 12px;}
+.var-inner{max-width:660px;margin:0 auto;background:rgba(10,14,34,.94);backdrop-filter:blur(14px);border:2px solid rgba(59,130,246,.6);
+  border-radius:16px;padding:11px 14px 12px;box-shadow:0 0 36px rgba(59,130,246,.28);}
+.var-head{display:flex;align-items:center;gap:8px;margin-bottom:8px;}
+#varTitle{font-family:'Bangers',cursive;font-size:1rem;letter-spacing:2px;color:var(--a5);}
+#varKey{margin-left:auto;visibility:hidden;font-family:'Bangers',cursive;letter-spacing:1px;font-size:.78rem;color:#000;background:var(--a2);
+  padding:3px 9px;border-radius:7px;animation:keyblink .7s ease-in-out infinite alternate;}
+@keyframes keyblink{from{opacity:.55;}to{opacity:1;}}
+.var-ctl{display:flex;align-items:center;gap:10px;margin-bottom:8px;}
+.var-btn{width:40px;height:40px;border-radius:50%;border:2px solid rgba(59,130,246,.85);background:rgba(59,130,246,.24);color:#fff;font-size:1rem;cursor:pointer;flex-shrink:0;}
+.var-btn:hover{background:rgba(59,130,246,.45);}
+.var-track{position:relative;flex:1;height:28px;display:flex;align-items:center;min-width:0;}
+#varSlider{width:100%;accent-color:#3b82f6;margin:0;height:28px;background:transparent;cursor:pointer;}
+.var-mark{position:absolute;top:3px;bottom:3px;width:3px;background:var(--a2);border-radius:2px;pointer-events:none;box-shadow:0 0 8px rgba(255,210,63,.9);}
+#varTime{font-family:'Fredoka One',cursive;font-size:.66rem;color:var(--muted);min-width:82px;text-align:right;}
+.var-row{display:flex;flex-wrap:wrap;align-items:center;gap:6px 16px;margin-bottom:8px;}
+.var-grp{display:flex;align-items:center;gap:5px;}
+.var-lbl{font-size:.55rem;font-weight:900;letter-spacing:1px;text-transform:uppercase;color:var(--muted);margin-right:2px;}
+.var-chip{font-family:'Fredoka One',cursive;font-size:.66rem;padding:5px 10px;border-radius:999px;border:1.5px solid var(--border);background:rgba(255,255,255,.07);color:var(--text);cursor:pointer;}
+.var-chip:hover{background:rgba(255,255,255,.16);}
+.var-chip.active{background:rgba(59,130,246,.35);border-color:rgba(59,130,246,.9);color:#fff;}
+#varPanel .var-clue{margin-bottom:9px;padding:8px 10px;font-size:.72rem;}
+.rtoast{position:fixed;left:50%;top:22%;transform:translateX(-50%);z-index:700;background:rgba(14,14,30,.94);border:2px solid var(--a5);border-radius:12px;
+  padding:10px 18px;font-family:'Fredoka One',cursive;font-size:.82rem;color:#fff;box-shadow:0 0 24px rgba(59,130,246,.35);max-width:92vw;text-align:center;pointer-events:none;}
+.report-score{text-align:center;font-family:'Fredoka One',cursive;font-size:1rem;color:var(--text);margin:-6px 0 14px;}
+#noGL{border-color:rgba(255,210,63,.45);font-size:.74rem;font-weight:700;color:var(--a2);line-height:1.6;text-align:center;}
+body.inc-open #speedControls{display:none!important;}
+@media (max-width:1000px){body.inc-open #commentaryFeed{display:none!important;}}
+@media (max-width:700px){
+  #matchTopHud{padding:8px 8px 18px;}
+  .mth-row{gap:6px;}
+  .mth-stat{padding:4px 8px;min-width:46px;}
+  .mth-val{font-size:.92rem;}
+  .fixture-pill{font-size:.7rem;padding:5px 11px;}
+  #commentaryFeed{width:46vw;max-height:84px;font-size:.6rem;bottom:10px;left:10px;}
+  .md-speed{bottom:10px;right:10px;max-width:52vw;gap:5px;}
+  .md-group{gap:4px;}
+  .md-btn{padding:7px 8px;font-size:.62rem;}
+  .inc-inner{padding:12px 13px;border-radius:15px;}
+  .inc-desc{font-size:.72rem;margin-bottom:8px;}
+  .decision-grid{grid-template-columns:repeat(2,1fr);}
+  .var-inner{padding:10px 11px 11px;}
+  #varTime{min-width:70px;font-size:.6rem;}
+  #feedbackOverlay{top:124px;}
+  #incBanner{font-size:.9rem;padding:8px 14px;}
+}
+@media (max-height:520px){
+  #matchTopHud{padding:5px 8px 10px;}
+  .mth-lbl{display:none;}
+  .mth-row{margin-top:4px!important;}
+  .inc-inner{padding:8px 12px;}
+  .inc-desc{margin-bottom:6px;}
+  #varPanel{padding-top:8px;}
+  .var-inner{padding:7px 12px 8px;}
+  .var-head,.var-ctl,.var-row{margin-bottom:4px;}
+  #varPanel .var-clue{margin-bottom:5px;padding:4px 9px;font-size:.62rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  #varPanel .fb-next{padding:6px;}
+  #feedbackOverlay{top:84px;}
+}
+
 /* nom-upgrade: mobile */
 @media (max-width:600px){
   html,body{overflow-x:hidden}
@@ -203,6 +283,27 @@ nav{display:flex;align-items:center;gap:10px;padding:10px 4px;pointer-events:aut
 
 <div id="whistleFlash"></div>
 
+<div id="incBanner"></div>
+
+<div id="varPanel">
+  <div class="var-inner">
+    <div class="var-head"><span id="varTitle">📺 VAR REVIEW</span><span id="varKey">🔍 KEY MOMENT</span></div>
+    <div class="var-ctl">
+      <button class="var-btn" id="varPlay" onclick="varToggle()" title="Play / pause (Space)">⏸</button>
+      <div class="var-track"><input type="range" id="varSlider" min="0" max="10" step="0.01" value="0" aria-label="Replay position"><span class="var-mark" id="varMark" style="left:50%"></span></div>
+      <span id="varTime">0.0 / 0.0 s</span>
+    </div>
+    <div class="var-row">
+      <div class="var-grp"><span class="var-lbl">Speed</span>
+        <button class="var-chip" data-rate="0.25">¼×</button><button class="var-chip" data-rate="0.5">½×</button><button class="var-chip" data-rate="1">1×</button></div>
+      <div class="var-grp"><span class="var-lbl">Angle</span>
+        <button class="var-chip" data-angle="1">1 Main</button><button class="var-chip" data-angle="2">2 High</button><button class="var-chip" data-angle="3">3 Close</button></div>
+    </div>
+    <div class="var-clue" id="varClue"></div>
+    <button class="fb-next" style="width:100%" onclick="closeVAR()">✅ Back to the decision</button>
+  </div>
+</div>
+
 <div id="matchTopHud">
   <div class="fixture-pill" id="fixturePill">Home <span class="fixture-score" id="fixtureScore">0-0</span> Away</div>
   <div class="mth-row" style="margin-top:8px;justify-content:center;">
@@ -216,15 +317,23 @@ nav{display:flex;align-items:center;gap:10px;padding:10px 4px;pointer-events:aut
       <div class="bar-mini"><div class="bar-mini-fill" id="authorityBar" style="width:100%;background:linear-gradient(90deg,#ffd23f,#ff6b35)"></div></div>
     </div>
     <div class="mth-stat"><div class="mth-val" id="varCount" style="color:var(--a5)">3</div><div class="mth-lbl">VAR Left</div></div>
+    <div class="mth-stat"><div class="mth-val" id="cardCount" style="color:var(--a1)">0🟨 0🟥</div><div class="mth-lbl">Cards</div></div>
   </div>
 </div>
 
 <div id="commentaryFeed"></div>
-<div id="modelStatusPanel"><div style="font-family:'Bangers',cursive;font-size:.7rem;letter-spacing:1px;color:var(--a5);margin-bottom:5px;">📦 CUSTOM MODELS</div><div id="modelStatusList"></div></div>
 <div class="md-speed" id="speedControls">
-  <button class="md-btn active" id="speed1x" onclick="setMatchSpeed(1)">▶ 1x</button>
-  <button class="md-btn" id="speed2x" onclick="setMatchSpeed(2)">⏩ 2x</button>
-  <button class="md-btn" id="speed3x" onclick="setMatchSpeed(4)">⏩⏩ 4x</button>
+  <div class="md-group" title="Match speed">
+    <button class="md-btn active" id="speed1x" onclick="setMatchSpeed(1)">▶ 1x</button>
+    <button class="md-btn" id="speed2x" onclick="setMatchSpeed(2)">⏩ 2x</button>
+    <button class="md-btn" id="speed3x" onclick="setMatchSpeed(4)">⏩⏩ 4x</button>
+  </div>
+  <div class="md-group" title="Camera (C)">
+    <button class="md-btn active" id="cam_follow" onclick="setCamSel('follow')">🎥 Follow</button>
+    <button class="md-btn" id="cam_tv" onclick="setCamSel('tv')">📺 TV</button>
+    <button class="md-btn" id="cam_eye" onclick="setCamSel('eye')">👁 Eyes</button>
+  </div>
+  <button class="md-btn md-leave" onclick="abortMatch()">🚪 Leave</button>
 </div>
 
 <div id="hud" class="scrollable">
@@ -241,8 +350,10 @@ nav{display:flex;align-items:center;gap:10px;padding:10px 4px;pointer-events:aut
     <div id="homeScreen">
       <div class="hero fadein">
         <div class="hero-title">🟨 REFEREE CAREER</div>
-        <div class="hero-sub">Third-person. A real, flowing match — you keep pace with play and make the call the instant it happens. From Sunday League mud to a packed Champions League Final.</div>
+        <div class="hero-sub">A real 11 v 11 match plays out in 3D. When the whistle goes you watch the incident happen on the pitch, review it with VAR (slow motion, three camera angles) and make the call. From Sunday League mud to a packed Champions League Final.</div>
       </div>
+
+      <div class="gcard fadein" id="noGL" style="display:none">⚠️ <b>3D is not available on this device</b> (WebGL is switched off or not supported). The career still works: each incident is described in words and VAR shows the evidence as text.</div>
 
       <div class="gcard fadein">
         <div class="career-top">
@@ -270,11 +381,12 @@ nav{display:flex;align-items:center;gap:10px;padding:10px 4px;pointer-events:aut
         <button class="bigbtn btn-reset" onclick="resetCareer()">🔄 Reset Career</button>
       </div>
 
-      <div class="models-card fadein">
-        <div class="models-card-title">📦 CUSTOM 3D MODELS</div>
-        <p>Want your own player and referee models on the pitch instead of the default mannequins? Create a folder called <code>models</code> in the same place as this page and drop in:</p>
-        <p><code>models/player_home.glb</code> — home team players<br><code>models/player_away.glb</code> — away team players<br><code>models/referee.glb</code> — the referee</p>
-        <p>Any file you skip just falls back to the default mannequin automatically. Every model is auto-scaled to the right height and recentred so it stands properly on the pitch. This only works when the page is hosted on a real web server (e.g. GitHub Pages) — it won't work if you just double-click the file.</p>
+      <div class="how-card fadein">
+        <div class="how-title">🎮 HOW IT WORKS</div>
+        <p>A full match with <b>22 players, a ball, a linesman at each end and you</b> runs by itself. When something happens the whistle goes, the camera cuts to the incident and it plays out in front of you. Watch it, then make your call before the timer runs out.</p>
+        <p><b>VAR</b> (Championship and up, three reviews a match, each costs a little authority): the incident replays in 3D. Scrub the slider, slow it right down, switch between three camera angles. The gold mark on the slider is the key moment.</p>
+        <p>Your decision then plays out for real: a free kick, a card, a penalty that is taken, saved or scored, a goal given or ruled out.</p>
+        <p>Keys: <kbd>1</kbd>–<kbd>5</kbd> make the call · <kbd>V</kbd> VAR · <kbd>C</kbd> camera. In VAR: <kbd>Space</kbd> play/pause · <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> angles · <kbd>←</kbd> <kbd>→</kbd> step · <kbd>Esc</kbd> back.</p>
       </div>
     </div>
 
@@ -294,7 +406,7 @@ nav{display:flex;align-items:center;gap:10px;padding:10px 4px;pointer-events:aut
     <div id="feedbackOverlay">
       <div class="fb-title" id="fbTitle">CORRECT CALL!</div>
       <div class="fb-desc" id="fbDesc">Explanation...</div>
-      <button class="fb-next" onclick="nextPhase()">Continue →</button>
+      <button class="fb-next" onclick="nextPhase()">OK</button>
     </div>
 
     <div id="reportScreen" class="hidden">
@@ -302,6 +414,7 @@ nav{display:flex;align-items:center;gap:10px;padding:10px 4px;pointer-events:aut
         <div class="report-emoji" id="reportEmoji">🏆</div>
         <div class="report-title" id="reportTitle">FULL TIME</div>
         <div class="report-stars" id="reportStars">⭐⭐⭐⭐⭐</div>
+        <div class="report-score" id="rptScore"></div>
 
         <div class="career-stats">
           <div class="cstat"><div class="cstat-val" id="rptAccuracy" style="color:var(--a3)">0%</div><div class="cstat-lbl">Accuracy</div></div>
@@ -322,394 +435,78 @@ nav{display:flex;align-items:center;gap:10px;padding:10px 4px;pointer-events:aut
 
 <script>
 // ═══════════════════════════════════════════════════════════════
-// THREE.JS SCENE SETUP
+// THE 3D WORLD  (nom3d.js + ref3d.js + ref3d_inc.js)
+// A real 11 v 11 match runs behind everything. Incidents are staged on the pitch, VAR replays them, outcomes play out.
 // ═══════════════════════════════════════════════════════════════
-var scene = new THREE.Scene();
-var camera = new THREE.PerspectiveCamera(58, window.innerWidth/window.innerHeight, 0.1, 500);
-var renderer = new THREE.WebGLRenderer({ canvas: document.getElementById('pitchCanvas'), antialias: true });
-renderer.setSize(window.innerWidth, window.innerHeight);
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+var W3OK = false, CAMSEL = 'tv', LAST_T = performance.now(), FRAME_ERR = 0;
 
-var ambLight = new THREE.AmbientLight(0x9ab0c8, 0.55);
-scene.add(ambLight);
-var sun = new THREE.DirectionalLight(0xfff8e0, 1.1);
-sun.position.set(60, 140, 50);
-sun.castShadow = true;
-sun.shadow.mapSize.set(2048, 2048);
-sun.shadow.camera.left = -70; sun.shadow.camera.right = 70;
-sun.shadow.camera.top = 60; sun.shadow.camera.bottom = -60;
-sun.shadow.camera.near = 1; sun.shadow.camera.far = 300;
-scene.add(sun);
-var FLOODLIGHTS = [];
-
-// ═══════════════════════════════════════════════════════════════
-// PITCH
-// ═══════════════════════════════════════════════════════════════
-var PITCH_W = 100, PITCH_H = 64;
-var PITCH_STRIPES = [];
-(function buildPitch(){
-  var sg = new THREE.Mesh(new THREE.PlaneGeometry(130, 92), new THREE.MeshLambertMaterial({ color: 0x2a1a08 }));
-  sg.rotation.x = -Math.PI/2; sg.position.y = -0.02; sg.receiveShadow = true; scene.add(sg);
-  for (var i = 0; i < 10; i++) {
-    var mat = new THREE.MeshLambertMaterial({ color: i%2===0 ? 0x1e6b1e : 0x165416 });
-    var g = new THREE.Mesh(new THREE.PlaneGeometry(PITCH_W/10, PITCH_H), mat);
-    g.rotation.x = -Math.PI/2;
-    g.position.set(-PITCH_W/2 + i*(PITCH_W/10) + PITCH_W/20, 0.01, 0);
-    g.receiveShadow = true; scene.add(g);
-    PITCH_STRIPES.push(mat);
-  }
-  var lm = new THREE.LineBasicMaterial({ color: 0xffffff, opacity: .85, transparent: true });
-  function ln(x1,z1,x2,z2){
-    var geo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(x1,.06,z1), new THREE.Vector3(x2,.06,z2)]);
-    scene.add(new THREE.Line(geo, lm));
-  }
-  var hw = PITCH_W/2, hh = PITCH_H/2;
-  ln(-hw,-hh,hw,-hh); ln(-hw,hh,hw,hh); ln(-hw,-hh,-hw,hh); ln(hw,-hh,hw,hh); ln(0,-hh,0,hh);
-  ln(-hw,-hh*.58,-hw+16,-hh*.58); ln(-hw,hh*.58,-hw+16,hh*.58); ln(-hw+16,-hh*.58,-hw+16,hh*.58);
-  ln(hw,-hh*.58,hw-16,-hh*.58); ln(hw,hh*.58,hw-16,hh*.58); ln(hw-16,-hh*.58,hw-16,hh*.58);
-  var cc = new THREE.Mesh(new THREE.RingGeometry(8.5,9,40), new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide, opacity: .8, transparent: true }));
-  cc.rotation.x = -Math.PI/2; cc.position.y = 0.08; scene.add(cc);
-})();
-
-function buildGoal(x, dir) {
-  var g = new THREE.Group();
-  var pm = new THREE.MeshLambertMaterial({ color: 0xffffff });
-  [[-3.66],[3.66]].forEach(function(z){
-    var p = new THREE.Mesh(new THREE.CylinderGeometry(.13,.13,2.44,8), pm);
-    p.position.set(0, 1.22, z[0]); p.castShadow = true; g.add(p);
-  });
-  var cross = new THREE.Mesh(new THREE.CylinderGeometry(.13,.13,7.32,8), pm);
-  cross.rotation.z = Math.PI/2; cross.position.y = 2.44; g.add(cross);
-  var net = new THREE.Mesh(new THREE.BoxGeometry(1.8, 2.44, 7.32), new THREE.MeshBasicMaterial({ color: 0xffffff, wireframe: true, opacity: .18, transparent: true }));
-  net.position.set(dir*.9, .82, 0); g.add(net);
-  g.position.x = x; scene.add(g);
-}
-buildGoal(PITCH_W/2, 1);
-buildGoal(-PITCH_W/2, -1);
-
-// ═══════════════════════════════════════════════════════════════
-// STANDS + CROWD
-// ═══════════════════════════════════════════════════════════════
-var CROWD_HEADS = [];
-(function buildStands(){
-  function stand(w,d,h,x,z,ry){
-    var g = new THREE.Group();
-    var base = new THREE.Mesh(new THREE.BoxGeometry(w,h,d), new THREE.MeshLambertMaterial({ color: 0x0d1520 }));
-    base.position.y = h/2; base.castShadow = true; g.add(base);
-    for (var r = 0; r < 5; r++) {
-      var row = new THREE.Mesh(new THREE.BoxGeometry(w-1, .5, d*.18), new THREE.MeshLambertMaterial({ color: r%2===0 ? 0xe8012c : 0x0d1520 }));
-      row.position.set(0, h*.14 + r*2, -d*.3 + r*d*.06); g.add(row);
+function bootWorld() {
+  try { W3OK = (typeof W3 !== 'undefined') && !!W3.init(document.getElementById('pitchCanvas')); } catch (e) { W3OK = false; if (window.console) console.error(e); }
+  try {
+    if (W3OK) {
+      // goals and penalties come from the match itself: live play, a goal you let stand, a penalty you gave
+      W3.onGoal = function (team, num) {
+        if (!MATCH || MATCH.finished) return;
+        if (team === 0) MATCH.homeScore++; else MATCH.awayScore++;
+        updateMatchTopbar();
+        addCommentary('⚽ GOAL! ' + (team === 0 ? MATCH.home : MATCH.away) + (num ? ' · #' + num : ''));
+      };
+      W3.onEvent = function (e) {
+        if (!MATCH || MATCH.finished || !e || e.type !== 'penalty') return;
+        addCommentary(e.result === 'goal' ? '⚽ The penalty is scored!' : e.result === 'save' ? '🧤 The penalty is saved!' : e.result === 'post' ? '🥅 Off the post!' : '😬 The penalty is missed!');
+      };
+      W3.setTier(getCurrentTier().idx);
+      setCamSel('tv');
+    } else {
+      var ngl = document.getElementById('noGL'); if (ngl) ngl.style.display = 'block';
     }
-    var roof = new THREE.Mesh(new THREE.BoxGeometry(w+3, .8, d*.42), new THREE.MeshLambertMaterial({ color: 0x111825, opacity: .9, transparent: true }));
-    roof.position.set(0, h+.4, -d*.22); g.add(roof);
-    [-w/2+5, w/2-5].forEach(function(lx){
-      var mast = new THREE.Mesh(new THREE.CylinderGeometry(.25,.35,h+10,6), new THREE.MeshLambertMaterial({ color: 0x888899 }));
-      mast.position.set(lx, h/2+5, -d*.48); g.add(mast);
-      var lamp = new THREE.Mesh(new THREE.BoxGeometry(2.4,.6,1.8), new THREE.MeshBasicMaterial({ color: 0x444444 }));
-      lamp.position.set(lx, h+10, -d*.48); g.add(lamp);
-      var fl = new THREE.PointLight(0xfff5cc, 0, 130);
-      fl.position.set(lx, h+10, -d*.48);
-      g.add(fl); FLOODLIGHTS.push(fl);
-    });
-    g.position.set(x,0,z); g.rotation.y = ry; scene.add(g);
-  }
-  stand(108, 16, 22, 0, -42, 0);
-  stand(108, 16, 22, 0, 42, Math.PI);
-  stand(70, 14, 18, -58, 0, Math.PI/2);
-  stand(70, 14, 18, 58, 0, -Math.PI/2);
-
-  var headGeo = new THREE.SphereGeometry(.4, 4, 4);
-  var cols = [0xe8012c, 0xffffff, 0xffd23f, 0x3b82f6, 0x06ffa5];
-  for (var i = 0; i < 500; i++) {
-    var angle = Math.random()*Math.PI*2;
-    var r = 48 + Math.random()*16;
-    var head = new THREE.Mesh(headGeo, new THREE.MeshLambertMaterial({ color: cols[Math.floor(Math.random()*cols.length)] }));
-    head.position.set(Math.cos(angle)*r*.95, 3+Math.random()*13, Math.sin(angle)*r*.7);
-    head.visible = false;
-    scene.add(head);
-    CROWD_HEADS.push(head);
-  }
-})();
-
-// ═══════════════════════════════════════════════════════════════
-// MANNEQUINS + BALL
-// ═══════════════════════════════════════════════════════════════
-function buildMannequin(shirtColor, isRef) {
-  var g = new THREE.Group();
-  var skin = new THREE.MeshLambertMaterial({ color: 0xffcc88 });
-  var shirt = new THREE.MeshLambertMaterial({ color: shirtColor });
-  var shorts = new THREE.MeshLambertMaterial({ color: isRef ? 0x111111 : 0x1a1a2e });
-  var head = new THREE.Mesh(new THREE.SphereGeometry(.22,8,8), skin);
-  head.position.y = 1.72; head.castShadow = true; g.add(head);
-  var body = new THREE.Mesh(new THREE.CylinderGeometry(.2,.22,.55,8), shirt);
-  body.position.y = 1.25; body.castShadow = true; g.add(body);
-  var sh = new THREE.Mesh(new THREE.CylinderGeometry(.18,.2,.3,8), shorts);
-  sh.position.y = .85; g.add(sh);
-  [-.1,.1].forEach(function(lx){
-    var leg = new THREE.Mesh(new THREE.CylinderGeometry(.08,.09,.52,8), shorts);
-    leg.position.set(lx,.48,0); g.add(leg);
-  });
-  [-.26,.26].forEach(function(ax){
-    var arm = new THREE.Mesh(new THREE.CylinderGeometry(.065,.07,.42,8), shirt);
-    arm.rotation.z = ax>0 ? -.45 : .45; arm.position.set(ax*1.1, 1.22, 0); g.add(arm);
-  });
-  g.position.set(0,.01,0);
-  scene.add(g);
-  return g;
+  } catch (e2) { if (window.console) console.error(e2); }
+  document.getElementById('loadingScreen').style.display = 'none';
+  LAST_T = performance.now();
 }
 
-var FIELD_PLAYERS = [];
-for (var fp = 0; fp < 6; fp++) {
-  var col = fp < 3 ? 0x3b82f6 : 0xe8012c;
-  var mesh = buildMannequin(col, false);
-  var startX = (Math.random()-0.5) * PITCH_W * 0.7;
-  var startZ = (Math.random()-0.5) * PITCH_H * 0.7;
-  mesh.position.set(startX, 0, startZ);
-  FIELD_PLAYERS.push({ mesh: mesh, team: fp < 3 ? 0 : 1, x: startX, z: startZ, targetX: startX, targetZ: startZ });
-}
-
-var REF_MESH = buildMannequin(0xfff200, true);
-var REF = { x: 0, z: 0, targetX: 0, targetZ: 0, facing: 0 };
-REF_MESH.position.set(0, 0, 0);
-
-var BALL_MESH = new THREE.Mesh(new THREE.SphereGeometry(.85,12,10), new THREE.MeshLambertMaterial({ color: 0xf5f5dc }));
-BALL_MESH.position.set(0,.85,0);
-BALL_MESH.castShadow = true;
-scene.add(BALL_MESH);
-var BALL = { x: 0, z: 0, targetX: 0, targetZ: 0 };
-
-// ═══════════════════════════════════════════════════════════════
-// CUSTOM 3D MODEL SUPPORT
-// Drop your own .glb files into a "models" folder next to this HTML
-// file, hosted on a real web server (GitHub Pages works; double-
-// clicking the file locally will not, browsers block that).
-//   models/player_home.glb   → home team mannequins
-//   models/player_away.glb   → away team mannequins
-//   models/referee.glb       → the referee
-//   models/ball.glb          → the ball (optional)
-// Anything you skip keeps the default placeholder — nothing breaks.
-// Every model is auto-scaled to the right height and recentred so it
-// stands flush on the pitch. If a model faces the wrong way, change
-// its rotationOffset below (radians — Math.PI = 180°).
-// ═══════════════════════════════════════════════════════════════
-var MODEL_CONFIG = {
-  player_home: { path: 'models/player_home.glb', targetHeight: 1.8, rotationOffset: 0 },
-  player_away: { path: 'models/player_away.glb', targetHeight: 1.8, rotationOffset: 0 },
-  referee:     { path: 'models/referee.glb',      targetHeight: 1.8, rotationOffset: 0 },
-  ball:        { path: 'models/ball.glb',          targetHeight: 0.22, rotationOffset: 0 }
-};
-var MODEL_STATUS = { player_home:'checking', player_away:'checking', referee:'checking', ball:'checking' };
-var GLTF_LOADER = (typeof THREE.GLTFLoader !== 'undefined') ? new THREE.GLTFLoader() : null;
-
-function loadCustomModel(key) {
-  return new Promise(function(resolve) {
-    var cfg = MODEL_CONFIG[key];
-    if (!GLTF_LOADER || !cfg) { MODEL_STATUS[key] = 'unavailable'; updateModelStatusUI(); resolve(null); return; }
-    GLTF_LOADER.load(cfg.path, function(gltf) {
-      try {
-        var model = gltf.scene;
-        var box = new THREE.Box3().setFromObject(model);
-        var size = box.getSize(new THREE.Vector3());
-        var height = size.y || 1;
-        model.scale.setScalar(cfg.targetHeight / height);
-        box.setFromObject(model);
-        var center = box.getCenter(new THREE.Vector3());
-        model.position.x -= center.x;
-        model.position.z -= center.z;
-        model.position.y -= box.min.y;
-        model.rotation.y = cfg.rotationOffset;
-        model.traverse(function(node){ if (node.isMesh) { node.castShadow = true; node.receiveShadow = true; } });
-        MODEL_STATUS[key] = 'custom';
-        updateModelStatusUI();
-        resolve(model);
-      } catch(e) { MODEL_STATUS[key] = 'default'; updateModelStatusUI(); resolve(null); }
-    }, undefined, function() {
-      MODEL_STATUS[key] = 'default';
-      updateModelStatusUI();
-      resolve(null);
-    });
-  });
-}
-function wrapModel(model) { var g = new THREE.Group(); g.add(model); return g; }
-
-function swapInCustomModels() {
-  FIELD_PLAYERS.forEach(function(p) {
-    var key = p.team === 0 ? 'player_home' : 'player_away';
-    loadCustomModel(key).then(function(model) {
-      if (!model) return;
-      var wrapped = wrapModel(model);
-      wrapped.position.copy(p.mesh.position);
-      wrapped.rotation.y = p.mesh.rotation.y;
-      scene.remove(p.mesh); p.mesh = wrapped; scene.add(p.mesh);
-    });
-  });
-  loadCustomModel('referee').then(function(model) {
-    if (!model) return;
-    var wrapped = wrapModel(model);
-    wrapped.position.copy(REF_MESH.position);
-    scene.remove(REF_MESH); REF_MESH = wrapped; scene.add(REF_MESH);
-  });
-  loadCustomModel('ball').then(function(model) {
-    if (!model) return;
-    var wrapped = wrapModel(model);
-    wrapped.position.copy(BALL_MESH.position);
-    scene.remove(BALL_MESH); BALL_MESH = wrapped; scene.add(BALL_MESH);
-  });
-}
-function updateModelStatusUI() {
-  var el = document.getElementById('modelStatusList');
-  if (!el) return;
-  var labels = { player_home:'Home Players', player_away:'Away Players', referee:'Referee', ball:'Ball' };
-  var html = '';
-  Object.keys(MODEL_STATUS).forEach(function(key) {
-    var s = MODEL_STATUS[key];
-    var dot = s === 'custom' ? '🟢' : s === 'checking' ? '🟡' : '⚪';
-    var text = s === 'custom' ? 'Your model' : s === 'checking' ? 'Checking...' : 'Default';
-    html += '<div class="model-status-row"><span>'+dot+'</span><span class="ms-label">'+labels[key]+'</span><span class="ms-text">'+text+'</span></div>';
-  });
-  el.innerHTML = html;
-}
-swapInCustomModels();
-
-// ═══════════════════════════════════════════════════════════════
-// TIER ATMOSPHERE
-// ═══════════════════════════════════════════════════════════════
-var IS_NIGHT = false;
-function applyTierAtmosphere(tierIdx) {
-  IS_NIGHT = tierIdx >= 4;
-  scene.background = new THREE.Color(IS_NIGHT ? 0x030308 : 0x87ceeb);
-  scene.fog = IS_NIGHT ? new THREE.FogExp2(0x020206, 0.006) : new THREE.Fog(0xb8dcf0, 60, 280);
-  ambLight.intensity = IS_NIGHT ? 0.18 : 0.55;
-  sun.intensity = IS_NIGHT ? 0.05 : 1.1;
-  FLOODLIGHTS.forEach(function(fl){ fl.intensity = IS_NIGHT ? 2.4 : 0; });
-  var crowdFraction = [0.04, 0.12, 0.28, 0.55, 0.8, 1.0][tierIdx] || 0.5;
-  var showCount = Math.floor(CROWD_HEADS.length * crowdFraction);
-  CROWD_HEADS.forEach(function(h, i){ h.visible = i < showCount; });
-  var qualityFactor = [0.4, 0.55, 0.7, 0.85, 1.0, 1.0][tierIdx] || 0.7;
-  PITCH_STRIPES.forEach(function(mat, i){
-    var base = i % 2 === 0 ? [30,107,30] : [22,84,22];
-    var dry = [120,110,40];
-    var r = Math.round(base[0]*qualityFactor + dry[0]*(1-qualityFactor));
-    var g = Math.round(base[1]*qualityFactor + dry[1]*(1-qualityFactor));
-    var b = Math.round(base[2]*qualityFactor + dry[2]*(1-qualityFactor));
-    mat.color.setRGB(r/255, g/255, b/255);
-  });
-}
-
-// ═══════════════════════════════════════════════════════════════
-// 3RD-PERSON FOLLOW CAMERA
-// ═══════════════════════════════════════════════════════════════
-var CAM_MODE = 'follow'; // follow | incident | var
-var CAM_CUR_POS = new THREE.Vector3(0, 12, 24);
-var CAM_CUR_LOOK = new THREE.Vector3(0, 1, 0);
-var CAM_ORBIT = 0;
-var INCIDENT_HOTSPOT = null;
-
-function updateCamera(dt) {
-  var targetPos, targetLook;
-  if (CAM_MODE === 'incident' && INCIDENT_HOTSPOT) {
-    CAM_ORBIT += dt * 0.15;
-    targetPos = new THREE.Vector3(
-      INCIDENT_HOTSPOT.x + Math.cos(CAM_ORBIT)*9,
-      3.4,
-      INCIDENT_HOTSPOT.z + Math.sin(CAM_ORBIT)*9
-    );
-    targetLook = new THREE.Vector3(INCIDENT_HOTSPOT.x, 1.2, INCIDENT_HOTSPOT.z);
-  } else if (CAM_MODE === 'var' && INCIDENT_HOTSPOT) {
-    CAM_ORBIT += dt * 0.4;
-    targetPos = new THREE.Vector3(
-      INCIDENT_HOTSPOT.x + Math.cos(CAM_ORBIT)*6,
-      5,
-      INCIDENT_HOTSPOT.z + Math.sin(CAM_ORBIT)*6
-    );
-    targetLook = new THREE.Vector3(INCIDENT_HOTSPOT.x, 1, INCIDENT_HOTSPOT.z);
-  } else {
-    // Follow cam: behind & above the referee, angled toward the ball
-    var toBall = Math.atan2(BALL.x - REF.x, BALL.z - REF.z);
-    var behindAngle = toBall + Math.PI;
-    targetPos = new THREE.Vector3(
-      REF.x + Math.sin(behindAngle) * 9,
-      6.5,
-      REF.z + Math.cos(behindAngle) * 9
-    );
-    targetLook = new THREE.Vector3(REF.x*0.4 + BALL.x*0.6, 1, REF.z*0.4 + BALL.z*0.6);
-  }
-  CAM_CUR_POS.lerp(targetPos, 0.035);
-  CAM_CUR_LOOK.lerp(targetLook, 0.05);
-  camera.position.copy(CAM_CUR_POS);
-  camera.lookAt(CAM_CUR_LOOK);
-}
-
-// ═══════════════════════════════════════════════════════════════
-// CONTINUOUS MOVEMENT SIM (ball drifts, players track it, ref jogs to keep up)
-// ═══════════════════════════════════════════════════════════════
-function pickBallDrift() {
-  BALL.targetX = Math.max(-PITCH_W/2+4, Math.min(PITCH_W/2-4, BALL.x + (Math.random()-0.5)*30));
-  BALL.targetZ = Math.max(-PITCH_H/2+4, Math.min(PITCH_H/2-4, BALL.z + (Math.random()-0.5)*22));
-}
-pickBallDrift();
-
-function updateFlow(dt, frozen) {
-  if (!frozen) {
-    // Ball drifts toward its target
-    var bdx = BALL.targetX-BALL.x, bdz = BALL.targetZ-BALL.z;
-    var bdist = Math.sqrt(bdx*bdx+bdz*bdz);
-    if (bdist < 2) pickBallDrift();
-    else { BALL.x += (bdx/bdist)*7*dt; BALL.z += (bdz/bdist)*7*dt; }
-    BALL_MESH.position.set(BALL.x, .85, BALL.z);
-
-    // Field players jog toward the ball loosely (stay somewhat spread out)
-    FIELD_PLAYERS.forEach(function(p, i) {
-      var spreadX = (i % 3 - 1) * 8, spreadZ = (Math.floor(i/3) - 0.5) * 10;
-      p.targetX = BALL.x + spreadX + (Math.random()-0.5)*3;
-      p.targetZ = BALL.z + spreadZ + (Math.random()-0.5)*3;
-      p.targetX = Math.max(-PITCH_W/2+2, Math.min(PITCH_W/2-2, p.targetX));
-      p.targetZ = Math.max(-PITCH_H/2+2, Math.min(PITCH_H/2-2, p.targetZ));
-      var dx = p.targetX-p.x, dz = p.targetZ-p.z;
-      var dist = Math.sqrt(dx*dx+dz*dz);
-      if (dist > 0.3) {
-        p.x += (dx/dist)*3.2*dt; p.z += (dz/dist)*3.2*dt;
-        p.mesh.rotation.y = Math.atan2(dx,dz);
-      }
-      p.mesh.position.set(p.x, 0, p.z);
-    });
-
-    // Referee jogs to stay near play (slightly behind the ball, diagonal)
-    REF.targetX = BALL.x * 0.85;
-    REF.targetZ = BALL.z * 0.85;
-    var rdx = REF.targetX-REF.x, rdz = REF.targetZ-REF.z;
-    var rdist = Math.sqrt(rdx*rdx+rdz*rdz);
-    if (rdist > 0.3) {
-      var speed = 5.5;
-      REF.x += (rdx/rdist)*speed*dt; REF.z += (rdz/rdist)*speed*dt;
-      REF.facing = Math.atan2(rdx,rdz);
-    }
-    REF_MESH.position.set(REF.x, 0, REF.z);
-    REF_MESH.rotation.y = REF.facing;
-  }
-}
-
-// ═══════════════════════════════════════════════════════════════
-// RENDER LOOP
-// ═══════════════════════════════════════════════════════════════
-var LAST_T = performance.now();
 function animate() {
   requestAnimationFrame(animate);
-  var now = performance.now();
-  var dt = Math.min((now - LAST_T)/1000, .05);
+  var now = performance.now(), dt = Math.min((now - LAST_T) / 1000, 0.05);
   LAST_T = now;
-  var frozen = !!(MATCH && MATCH.currentIncident);
-  updateFlow(dt, frozen);
-  updateCamera(dt);
-  renderer.render(scene, camera);
+  if (W3OK) { try { W3.update(dt); } catch (e) { if (FRAME_ERR++ < 3 && window.console) console.error(e); } }
+  syncVarPanel();
 }
-window.addEventListener('resize', function(){
-  camera.aspect = window.innerWidth/window.innerHeight;
-  camera.updateProjectionMatrix();
-  renderer.setSize(window.innerWidth, window.innerHeight);
-});
+
+function pickNum(team, kind) {
+  try { if (W3OK) return W3.pickNumber(team, kind); } catch (e) {}
+  var w = kind === 'def' ? [2, 3, 4, 5, 6] : [7, 8, 9, 10, 11];
+  return w[Math.floor(Math.random() * w.length)];
+}
+
+function setCamSel(m) {
+  CAMSEL = m;
+  if (W3OK) { try { W3.setCam(m); } catch (e) {} }
+  ['follow', 'tv', 'eye'].forEach(function (k) { var b = document.getElementById('cam_' + k); if (b) b.classList.toggle('active', k === m); });
+}
+function cycleCam() { var o = ['follow', 'tv', 'eye']; setCamSel(o[(o.indexOf(CAMSEL) + 1) % o.length]); }
+
+// keep the action in the free band between the top scoreboard and whatever panel is open at the bottom
+function setUiPad(el) {
+  if (!W3OK) return;
+  var px = 0;
+  try {
+    if (el && el.style.display !== 'none') {
+      var top = document.getElementById('matchTopHud'), th = top && top.style.display !== 'none' ? top.offsetHeight - 14 : 0;
+      px = Math.max(0, Math.round((el.offsetHeight - th) * 0.5));
+    }
+    W3.setPad(px);
+  } catch (e) {}
+}
+
+function toastMsg(text) {
+  var t = document.createElement('div');
+  t.className = 'rtoast'; t.textContent = text;
+  document.body.appendChild(t);
+  setTimeout(function () { if (t.parentNode) t.parentNode.removeChild(t); }, 2600);
+}
+function showBanner(text) { var b = document.getElementById('incBanner'); b.textContent = text; b.style.display = 'block'; }
+function hideBanner() { document.getElementById('incBanner').style.display = 'none'; }
 
 // ═══════════════════════════════════════════════════════════════
 // CAREER / TIERS / ACHIEVEMENTS
@@ -740,7 +537,7 @@ function loadCareer() {
   try { var s = JSON.parse(localStorage.getItem('nom_ref_career')); if (s) return s; } catch(e) {}
   return defaultCareer();
 }
-function saveCareer() { localStorage.setItem('nom_ref_career', JSON.stringify(CAREER)); }
+function saveCareer() { try { localStorage.setItem('nom_ref_career', JSON.stringify(CAREER)); } catch (e) {} }
 function randomSurname() {
   var names = ['Smith','Walker','Taylor','Webb','Collins','Foy','Pawson','Oliver','Atkinson','Marriner','Moss','Attwell'];
   return names[Math.floor(Math.random()*names.length)];
@@ -769,7 +566,7 @@ function renderHome() {
     var earned = CAREER.achievements.indexOf(a.id) !== -1;
     return '<div class="ach-badge' + (earned ? ' earned' : '') + '" title="' + a.name + (earned ? '' : ' (locked)') + '">' + a.icon + '</div>';
   }).join('');
-  applyTierAtmosphere(ct.idx);
+  if (W3OK) { try { W3.setTier(ct.idx); } catch (e) {} }
 }
 function resetCareer() {
   if (!confirm('Reset your entire referee career? This cannot be undone.')) return;
@@ -781,178 +578,210 @@ function unlockAchievement(id) {
 }
 
 // ═══════════════════════════════════════════════════════════════
-// MATCH STATE + FLOW (continuous, not scenario-queue)
+// MATCH STATE + FLOW  (a real match runs; incidents interrupt it)
 // ═══════════════════════════════════════════════════════════════
 var MATCH = null;
 var MATCH_SPEED = 1;
 var MATCH_INTERVAL = null;
+var CLUB_FALLBACK = [['Riverside FC', '#3b82f6'], ['Park Rangers', '#ef4444'], ['City Athletic', '#06b6d4'], ['United Town', '#a855f7'],
+  ['Albion Vale', '#f59e0b'], ['Harbour Town', '#10b981'], ['Moorland Wanderers', '#ec4899'], ['Northgate Rovers', '#f97316']];
 
 function getRandomClubs() {
-  var fallback = ['Riverside FC','Park Rangers','City Athletic','United Town'];
+  var ct = getCurrentTier(), pool = null;
   if (window.NOMDB && window.NOMDB.leagues) {
-    var ct = getCurrentTier();
-    var leagueId = ct.idx >= 4 ? 'prem' : ct.idx === 3 ? 'champ' : null;
-    if (leagueId) {
-      var lg = window.NOMDB.leagues.find(function(l){ return l.id === leagueId; });
-      if (lg && lg.clubs.length >= 2) {
-        var shuffled = lg.clubs.slice().sort(function(){ return Math.random()-0.5; });
-        return [shuffled[0].name, shuffled[1].name];
-      }
+    var ids = ct.idx >= 5 ? ['prem', 'laliga', 'bundesliga', 'seriea', 'ligue1'] : ct.idx === 4 ? ['prem'] : ct.idx === 3 ? ['champ'] : ct.idx === 2 ? ['league2'] : null;
+    if (ids) {
+      pool = [];
+      ids.forEach(function (id) {
+        var lg = window.NOMDB.leagues.find(function (l) { return l.id === id; });
+        if (lg) lg.clubs.forEach(function (c) { pool.push({ name: c.name, color: c.color || '#cc3333' }); });
+      });
     }
   }
-  var shuffled = fallback.slice().sort(function(){ return Math.random()-0.5; });
-  return [shuffled[0], shuffled[1]];
+  if (!pool || pool.length < 2) pool = CLUB_FALLBACK.map(function (c) { return { name: c[0], color: c[1] }; });
+  var a = pool[Math.floor(Math.random() * pool.length)], b;
+  do { b = pool[Math.floor(Math.random() * pool.length)]; } while (b.name === a.name);
+  return [a, b];
 }
 
 function startMatch() {
   var ct = getCurrentTier();
-  applyTierAtmosphere(ct.idx);
   var clubs = getRandomClubs();
+  clearInterval(MATCH_INTERVAL);
+  if (MATCH) { clearInterval(MATCH.incidentTimerInterval); clearTimeout(MATCH.fbTimer); }
   MATCH = {
-    tier: ct.tier, home: clubs[0], away: clubs[1],
+    tier: ct.tier, home: clubs[0].name, away: clubs[1].name, homeColor: clubs[0].color, awayColor: clubs[1].color,
     homeScore: 0, awayScore: 0, minute: 0,
     fitness: 100, authority: 100, varLeft: ct.tier.hasVar ? 3 : 0,
     decisions: 0, correct: 0, yellowCards: 0, redCards: 0,
-    currentIncident: null, varUsedThisIncident: false, finished: false
+    currentIncident: null, varUsedThisIncident: false, finished: false,
+    busy: false, deciding: false, varOpen: false, sinceInc: 0, lastType: ''
   };
-  REF.x=0; REF.z=0; BALL.x=0; BALL.z=0; pickBallDrift();
-  FIELD_PLAYERS.forEach(function(p,i){ p.x=(Math.random()-0.5)*40; p.z=(Math.random()-0.5)*30; });
-
+  if (W3OK) {
+    W3.abortIncident();
+    W3.setTier(ct.idx);
+    W3.newMatch({ home: MATCH.home, away: MATCH.away, homeColor: MATCH.homeColor, awayColor: MATCH.awayColor });
+  }
   document.getElementById('homeScreen').style.display = 'none';
   document.getElementById('reportScreen').classList.add('hidden');
+  document.body.classList.add('in-match');
   document.getElementById('matchTopHud').style.display = 'block';
   document.getElementById('commentaryFeed').style.display = 'block';
-  document.getElementById('modelStatusPanel').style.display = 'block';
   document.getElementById('speedControls').style.display = 'flex';
-  document.getElementById('fixturePill').innerHTML = escH(MATCH.home) + ' <span class="fixture-score" id="fixtureScore">0-0</span> ' + escH(MATCH.away);
+  document.getElementById('incidentCard').style.display = 'none';
+  document.getElementById('varPanel').style.display = 'none';
+  document.getElementById('feedbackOverlay').style.display = 'none';
+  document.body.classList.remove('inc-open');
+  hideBanner();
+  document.getElementById('fixturePill').innerHTML = '<i class="kit" style="background:' + escH(MATCH.homeColor) + '"></i>' + escH(MATCH.home) +
+    ' <span class="fixture-score" id="fixtureScore">0-0</span> ' + escH(MATCH.away) + '<i class="kit" style="background:' + escH(MATCH.awayColor) + '"></i>';
   document.getElementById('commentaryFeed').innerHTML = '';
-  addCommentary('🏟️ Kickoff! ' + MATCH.home + ' vs ' + MATCH.away + ' — ' + MATCH.tier.name + '.');
+  addCommentary('🏟️ Kick-off! ' + MATCH.home + ' vs ' + MATCH.away + ' — ' + MATCH.tier.name + '.');
+  if (!W3OK) addCommentary('⚠️ No 3D on this device: incidents are described in words.');
+  setUiPad(null);
   updateMatchTopbar();
-  CAM_MODE = 'follow';
+  setCamSel('follow');
   setMatchSpeed(1);
   runMatchClock();
 }
 
 function setMatchSpeed(s) {
   MATCH_SPEED = s;
-  ['speed1x','speed2x','speed3x'].forEach(function(id){ document.getElementById(id).classList.remove('active'); });
-  document.getElementById(s===1?'speed1x':s===2?'speed2x':'speed3x').classList.add('active');
+  ['speed1x', 'speed2x', 'speed3x'].forEach(function (id) { document.getElementById(id).classList.remove('active'); });
+  document.getElementById(s === 1 ? 'speed1x' : s === 2 ? 'speed2x' : 'speed3x').classList.add('active');
+  if (W3OK) W3.setSpeed(Math.min(s, 3));
+}
+
+function abortMatch() {
+  if (!MATCH || MATCH.finished) return;
+  if (!confirm('Leave this match? It will not count towards your career.')) return;
+  MATCH.finished = true;
+  clearInterval(MATCH_INTERVAL); clearInterval(MATCH.incidentTimerInterval);
+  if (MATCH.varOpen) { MATCH.varOpen = false; if (W3OK) { try { W3.varClose(); } catch (e) {} } }
+  if (W3OK) { try { W3.abortIncident(); W3.endIncident(); } catch (e2) {} }
+  ['matchTopHud', 'commentaryFeed', 'speedControls', 'incidentCard', 'varPanel', 'feedbackOverlay'].forEach(function (id) { document.getElementById(id).style.display = 'none'; });
+  hideBanner(); document.body.classList.remove('inc-open'); document.body.classList.remove('in-match');
+  clearTimeout(MATCH.fbTimer); setUiPad(null); setCamSel('tv');
+  var vo = document.getElementById('varOverlay'); if (vo && vo.parentNode) vo.parentNode.removeChild(vo);
+  returnHome();
 }
 
 // ═══════════════════════════════════════════════════════════════
-// INCIDENT GENERATION (unchanged proven logic)
+// INCIDENT GENERATION  (who is involved is picked from the players really on the pitch)
 // ═══════════════════════════════════════════════════════════════
-var INCIDENT_TYPES = ['challenge','handball','penalty_foul','offside','dive','dogso','dissent','goal_check'];
+var INCIDENT_TYPES = ['challenge', 'handball', 'penalty_foul', 'offside', 'dive', 'dogso', 'dissent', 'goal_check'];
 function generateIncident(type) {
-  var attackingTeam = Math.random() < 0.5 ? MATCH.home : MATCH.away;
-  var defendingTeam = attackingTeam === MATCH.home ? MATCH.away : MATCH.home;
-  var num1 = Math.floor(Math.random()*22)+1, num2 = Math.floor(Math.random()*22)+1;
+  var att = Math.random() < 0.5 ? 0 : 1, def = 1 - att;
+  var attackingTeam = att === 0 ? MATCH.home : MATCH.away, defendingTeam = def === 0 ? MATCH.home : MATCH.away;
+  var num2 = pickNum(att, 'att'), num1 = pickNum(def, 'def');
   var inBox = Math.random() < 0.35;
+  var base = { att: att, numA: num2, numD: num1 };
+  function mk(o) { for (var k in base) o[k] = base[k]; return o; }
 
   if (type === 'challenge') {
     var severity = Math.random();
     var truth = severity < 0.35 ? 'clean' : severity < 0.65 ? 'foul' : severity < 0.88 ? 'reckless' : 'violent';
-    return { type:'challenge', icon:'⚔️', title:'CHALLENGE FOR THE BALL', inBox:inBox,
-      desc:'#'+num1+' ('+defendingTeam+') goes in hard on #'+num2+' ('+attackingTeam+') near the '+(inBox?'penalty area':'midfield line')+'.',
-      truth:truth,
-      truthDesc: truth==='clean' ? 'Replay shows the defender won the ball fairly — no contact issue.' :
-                 truth==='foul' ? 'Slightly mistimed — clear contact before the ball, a standard foul.' :
-                 truth==='reckless' ? 'Excessive force with little regard for safety — this needed a card.' :
+    return mk({ type: 'challenge', icon: '⚔️', title: 'CHALLENGE FOR THE BALL', inBox: inBox,
+      desc: '#' + num1 + ' (' + defendingTeam + ') goes in on #' + num2 + ' (' + attackingTeam + ') ' + (inBox ? 'inside the penalty area.' : 'in open play.'),
+      truth: truth,
+      truthDesc: truth === 'clean' ? 'Replay shows the defender won the ball fairly — no contact issue.' :
+                 truth === 'foul' ? 'Slightly mistimed — clear contact before the ball, a standard foul.' :
+                 truth === 'reckless' ? 'Excessive force with little regard for safety — this needed a card.' :
                  'Studs-up, no attempt to play the ball — endangered the opponent.',
-      varClue: truth==='clean' ? 'Zoomed replay: defender\u2019s foot clearly touches the ball first.' :
-               truth==='foul' ? 'Zoomed replay: minor contact just after the ball.' :
-               truth==='reckless' ? 'Zoomed replay: high boot, force on the ankle.' :
-               'Zoomed replay: no attempt at the ball, excessive force.',
-      options: inBox ? ['play_on','foul','penalty','yellow','red'] : ['play_on','foul','yellow','red'] };
+      varClue: truth === 'clean' ? 'The defender’s foot clearly touches the ball first.' :
+               truth === 'foul' ? 'Minor contact just after the ball — a foul, but nothing more.' :
+               truth === 'reckless' ? 'High boot, force on the ankle.' :
+               'No attempt at the ball, excessive force.',
+      options: inBox ? ['play_on', 'foul', 'penalty', 'yellow', 'red'] : ['play_on', 'foul', 'yellow', 'red'] });
   }
   if (type === 'handball') {
     var hb = Math.random();
     var htruth = hb < 0.4 ? 'accidental' : hb < 0.75 ? 'deliberate' : 'deliberate_danger';
-    return { type:'handball', icon:'🤚', title:'HANDBALL APPEAL', inBox:inBox,
-      desc:'Ball strikes #'+num1+'\u2019s ('+defendingTeam+') arm '+(inBox?'inside the box':'near the box')+'.',
-      truth:htruth,
-      truthDesc: htruth==='accidental' ? 'Arm tucked in, deflection at close range — no offence.' :
-                 htruth==='deliberate' ? 'Arm moved to make the body bigger — handball.' :
+    return mk({ type: 'handball', icon: '🤚', title: 'HANDBALL APPEAL', inBox: inBox,
+      desc: 'The ball strikes the arm of #' + num1 + ' (' + defendingTeam + ') ' + (inBox ? 'inside the box.' : 'just outside the box.'),
+      truth: htruth,
+      truthDesc: htruth === 'accidental' ? 'Arm tucked in, deflection at close range — no offence.' :
+                 htruth === 'deliberate' ? 'Arm moved to make the body bigger — handball.' :
                  'Clear deliberate block to deny a goalscoring opportunity.',
-      varClue: htruth==='accidental' ? 'Replay: arm tucked tight, ball travels under 1m before contact.' :
-               htruth==='deliberate' ? 'Replay: arm extends outward, increasing area blocked.' :
-               'Replay: arm clearly raised to block a goalbound effort.',
-      options: inBox ? ['play_on','penalty','yellow','red'] : ['play_on','foul','yellow'] };
+      varClue: htruth === 'accidental' ? 'Arm tucked tight, the ball travels under a metre before contact.' :
+               htruth === 'deliberate' ? 'The arm extends outward, increasing the area blocked.' :
+               'The arm is clearly raised to block a goalbound effort.',
+      options: inBox ? ['play_on', 'penalty', 'yellow', 'red'] : ['play_on', 'foul', 'yellow'] });
   }
   if (type === 'penalty_foul') {
     var pf = Math.random();
     var ptruth = pf < 0.3 ? 'no_foul' : pf < 0.75 ? 'penalty' : 'penalty_red';
-    return { type:'penalty_foul', icon:'🥅', title:'INCIDENT IN THE BOX', inBox:true,
-      desc:'#'+num2+' ('+attackingTeam+') goes down under a challenge from #'+num1+' ('+defendingTeam+') inside the area.',
-      truth:ptruth,
-      truthDesc: ptruth==='no_foul' ? 'Minimal contact, went down easily — no penalty.' :
-                 ptruth==='penalty' ? 'Clear trip from behind — stonewall penalty.' :
+    return mk({ type: 'penalty_foul', icon: '🥅', title: 'INCIDENT IN THE BOX', inBox: true,
+      desc: '#' + num2 + ' (' + attackingTeam + ') goes down under a challenge from #' + num1 + ' (' + defendingTeam + ') inside the area.',
+      truth: ptruth,
+      truthDesc: ptruth === 'no_foul' ? 'Minimal contact, went down easily — no penalty.' :
+                 ptruth === 'penalty' ? 'Clear trip from behind — stonewall penalty.' :
                  'Penalty AND denial of a clear chance — red card territory.',
-      varClue: ptruth==='no_foul' ? 'Replay: defender\u2019s leg withdrawn before contact.' :
-               ptruth==='penalty' ? 'Replay: clear trip on the ankle.' :
-               'Replay: last defender, no cover, denies a certain goal.',
-      options: ['play_on','penalty','yellow','red'] };
+      varClue: ptruth === 'no_foul' ? 'The defender’s leg is withdrawn before any contact.' :
+               ptruth === 'penalty' ? 'A clear trip on the ankle.' :
+               'Last defender, no cover — he denies a certain goal.',
+      options: ['play_on', 'penalty', 'yellow', 'red'] });
   }
   if (type === 'offside') {
     var off = Math.random() < 0.5;
-    return { type:'offside', icon:'🚩', title:'GOAL — CHECK FOR OFFSIDE', inBox:true,
-      desc:'#'+num2+' ('+attackingTeam+') has scored! The assistant flagged — was the striker level or beyond the last defender?',
+    return mk({ type: 'offside', icon: '🚩', title: 'GOAL — CHECK FOR OFFSIDE', inBox: true,
+      desc: '#' + num2 + ' (' + attackingTeam + ') has scored! The assistant flagged — was the striker level or beyond the last defender?',
       truth: off ? 'offside' : 'onside',
       truthDesc: off ? 'Shoulder beyond the last defender — offside, no goal.' : 'Level with the defender — goal stands!',
-      varClue: off ? 'VAR line: attacker ahead of defender by a clear margin.' : 'VAR line: attacker and defender level.',
-      options: ['goal_stands','disallow_goal'] };
+      varClue: off ? 'The attacker is ahead of the last defender by a clear margin.' : 'The attacker and the last defender are level.',
+      options: ['goal_stands', 'disallow_goal'] });
   }
   if (type === 'dive') {
     var dv = Math.random() < 0.6;
-    return { type:'dive', icon:'🎭', title:'WENT DOWN EASILY', inBox:inBox,
-      desc:'#'+num2+' ('+attackingTeam+') tumbles under a challenge from #'+num1+' ('+defendingTeam+'). Was there contact?',
+    return mk({ type: 'dive', icon: '🎭', title: 'WENT DOWN EASILY', inBox: inBox,
+      desc: '#' + num2 + ' (' + attackingTeam + ') tumbles under a challenge from #' + num1 + ' (' + defendingTeam + '). Was there contact?',
       truth: dv ? 'simulation' : 'genuine_foul',
       truthDesc: dv ? 'No contact whatsoever — a clear dive.' : 'Clipped ankle just before the fall — genuine foul.',
-      varClue: dv ? 'Replay: defender\u2019s foot never makes contact.' : 'Replay: subtle but clear contact on the trailing leg.',
-      options: inBox ? ['play_on','penalty','yellow'] : ['play_on','foul','yellow'] };
+      varClue: dv ? 'The defender’s foot never makes contact.' : 'Subtle but clear contact on the trailing leg.',
+      options: inBox ? ['play_on', 'penalty', 'yellow'] : ['play_on', 'foul', 'yellow'] });
   }
   if (type === 'dogso') {
     var d = Math.random() < 0.55;
-    return { type:'dogso', icon:'🏃', title:'LAST-MAN CHALLENGE', inBox:false,
-      desc:'#'+num2+' ('+attackingTeam+') breaks clear with only the keeper to beat. #'+num1+' ('+defendingTeam+'), last defender, drags them down.',
+    return mk({ type: 'dogso', icon: '🏃', title: 'LAST-MAN CHALLENGE', inBox: false,
+      desc: '#' + num2 + ' (' + attackingTeam + ') breaks clear with only the keeper to beat. #' + num1 + ' (' + defendingTeam + '), the last defender, drags them down.',
       truth: d ? 'dogso' : 'tactical',
       truthDesc: d ? 'Clear denial of an obvious goalscoring opportunity — straight red.' : 'A covering defender was tracking back — yellow is sufficient.',
-      varClue: d ? 'Replay: no covering defender within 10 yards.' : 'Replay: a second defender was recovering.',
-      options: ['play_on','foul','yellow','red'] };
+      varClue: d ? 'No covering defender anywhere near.' : 'A second defender was recovering.',
+      options: ['play_on', 'foul', 'yellow', 'red'] });
   }
   if (type === 'dissent') {
     var harsh = Math.random() < 0.4;
-    return { type:'dissent', icon:'🗣️', title:'PLAYER CONFRONTS YOU', inBox:false,
-      desc:'#'+num1+' ('+defendingTeam+') runs to confront you, '+(harsh?'getting in your face with abusive language':'gesturing angrily from a distance')+'.',
+    return mk({ type: 'dissent', icon: '🗣️', title: 'PLAYER CONFRONTS YOU', inBox: false,
+      desc: '#' + num1 + ' (' + defendingTeam + ') runs to confront you, ' + (harsh ? 'getting in your face with abusive language.' : 'gesturing angrily from a distance.'),
       truth: harsh ? 'serious_dissent' : 'minor_dissent',
       truthDesc: harsh ? 'Aggressive, in your personal space — merits a card.' : 'Frustrated but no real escalation — a word is enough.',
       varClue: 'VAR cannot review player conduct toward the referee — this call is yours alone.',
-      options: ['play_on','yellow','red'] };
+      options: ['play_on', 'yellow', 'red'] });
   }
   var clean = Math.random() < 0.8;
-  return { type:'goal_check', icon:'⚽', title:'GOAL SCORED!', inBox:true,
-    desc:'#'+num2+' ('+attackingTeam+') smashes it in! Any reason to check this one?',
+  return mk({ type: 'goal_check', icon: '⚽', title: 'GOAL SCORED!', inBox: true,
+    desc: '#' + num2 + ' (' + attackingTeam + ') smashes it in! Any reason to check this one?',
     truth: clean ? 'onside' : 'offside',
     truthDesc: clean ? 'Build-up was clean — goal stands!' : 'An attacker was offside during the build-up.',
     varClue: clean ? 'No issues found in the build-up.' : 'An offside attacker touches the ball before the shot.',
-    options: ['goal_stands','disallow_goal'] };
+    options: ['goal_stands', 'disallow_goal'] });
 }
 
 var DECISION_LABELS = {
-  play_on:{label:'▶ Play On',cls:'play-on'}, foul:{label:'🟨 Foul',cls:'foul'},
-  yellow:{label:'🟨 Yellow Card',cls:'yellow'}, red:{label:'🟥 Red Card',cls:'red'},
-  penalty:{label:'🥅 Penalty',cls:'penalty'}, goal_stands:{label:'✅ Goal Stands',cls:'play-on'},
-  disallow_goal:{label:'🚫 Disallow Goal',cls:'red'}
+  play_on: { label: '▶ Play On', cls: 'play-on' }, foul: { label: '🟨 Foul', cls: 'foul' },
+  yellow: { label: '🟨 Yellow Card', cls: 'yellow' }, red: { label: '🟥 Red Card', cls: 'red' },
+  penalty: { label: '🥅 Penalty', cls: 'penalty' }, goal_stands: { label: '✅ Goal Stands', cls: 'play-on' },
+  disallow_goal: { label: '🚫 Disallow Goal', cls: 'red' }
 };
 var CORRECT_MAP = {
-  challenge:{clean:'play_on',foul:'foul',reckless:'yellow',violent:'red'},
-  handball:{accidental:'play_on',deliberate:'foul',deliberate_danger:'red'},
-  penalty_foul:{no_foul:'play_on',penalty:'penalty',penalty_red:'red'},
-  offside:{offside:'disallow_goal',onside:'goal_stands'},
-  dive:{simulation:'yellow',genuine_foul:'foul'},
-  dogso:{dogso:'red',tactical:'yellow'},
-  dissent:{serious_dissent:'yellow',minor_dissent:'play_on'},
-  goal_check:{onside:'goal_stands',offside:'disallow_goal'}
+  challenge: { clean: 'play_on', foul: 'foul', reckless: 'yellow', violent: 'red' },
+  handball: { accidental: 'play_on', deliberate: 'foul', deliberate_danger: 'red' },
+  penalty_foul: { no_foul: 'play_on', penalty: 'penalty', penalty_red: 'red' },
+  offside: { offside: 'disallow_goal', onside: 'goal_stands' },
+  dive: { simulation: 'yellow', genuine_foul: 'foul' },
+  dogso: { dogso: 'red', tactical: 'yellow' },
+  dissent: { serious_dissent: 'yellow', minor_dissent: 'play_on' },
+  goal_check: { onside: 'goal_stands', offside: 'disallow_goal' }
 };
 function getCorrectDecision(inc) {
   var correct = CORRECT_MAP[inc.type][inc.truth];
@@ -964,29 +793,38 @@ function getCorrectDecision(inc) {
 }
 
 // ═══════════════════════════════════════════════════════════════
-// MATCH CLOCK — continuous, incidents interrupt organically
+// MATCH CLOCK — the match runs by itself, incidents interrupt it
 // ═══════════════════════════════════════════════════════════════
 function runMatchClock() {
   clearInterval(MATCH_INTERVAL);
-  MATCH_INTERVAL = setInterval(function() {
-    if (!MATCH || MATCH.finished || MATCH.currentIncident) return;
-    MATCH.minute += MATCH_SPEED;
+  MATCH_INTERVAL = setInterval(function () {
+    if (!MATCH || MATCH.finished || MATCH.busy || document.hidden) return;
+    var step = 0.5 * MATCH_SPEED;                                   // one match minute per second at 1x
+    MATCH.minute += step; MATCH.sinceInc += step;
     if (MATCH.minute >= 90) { MATCH.minute = 90; updateMatchTopbar(); endMatch(); return; }
-    MATCH.fitness = Math.max(0, MATCH.fitness - 0.12*MATCH_SPEED);
+    MATCH.fitness = Math.max(0, MATCH.fitness - 0.06 * MATCH_SPEED);
     updateMatchTopbar();
-
-    // Organic flavor commentary occasionally
-    if (Math.random() < 0.06) addCommentary(flavorLine());
-
-    // Organic incident chance each tick
-    if (Math.random() < 0.05*MATCH_SPEED) triggerIncident();
+    if (Math.random() < 0.03) addCommentary(flavorLine());
+    if (!W3OK && Math.random() < 0.029 * step) textModeGoal(Math.random() < 0.5 ? 0 : 1);   // no 3D match to score for us
+    if (MATCH.minute > 2 && MATCH.minute < 86 && MATCH.sinceInc > 5) {
+      var q = 0.085;                                                // about six incidents a match
+      if (MATCH.minute > 35 && MATCH.decisions < 2) q += 0.06;
+      if (MATCH.minute > 65 && MATCH.decisions < 4) q += 0.06;
+      if (Math.random() < q * step) triggerIncident();
+    }
   }, 500);
+}
+
+function textModeGoal(team) {
+  if (team === 0) MATCH.homeScore++; else MATCH.awayScore++;
+  updateMatchTopbar();
+  addCommentary('⚽ GOAL! ' + (team === 0 ? MATCH.home : MATCH.away));
 }
 
 function flavorLine() {
   var lines = ['⚽ Play flowing nicely in midfield.', '🔄 Possession changes hands.', '🏃 Good pressing from both sides.',
-    '📐 Corner kick delivered, nothing comes of it.', '🧤 Routine save for the keeper.', '🔁 Throw-in, play resets.'];
-  return lines[Math.floor(Math.random()*lines.length)];
+    '📐 The ball goes out, play restarts.', '🧤 The keeper claims it comfortably.', '🔁 Throw-in, play resets.'];
+  return lines[Math.floor(Math.random() * lines.length)];
 }
 
 function updateMatchTopbar() {
@@ -996,6 +834,7 @@ function updateMatchTopbar() {
   document.getElementById('authorityVal').textContent = Math.round(MATCH.authority);
   document.getElementById('authorityBar').style.width = MATCH.authority + '%';
   document.getElementById('varCount').textContent = MATCH.varLeft;
+  document.getElementById('cardCount').textContent = MATCH.yellowCards + '🟨 ' + MATCH.redCards + '🟥';
   var fs = document.getElementById('fixtureScore');
   if (fs) fs.textContent = MATCH.homeScore + '-' + MATCH.awayScore;
   document.getElementById('staminaBar').style.background = MATCH.fitness < 30 ? 'linear-gradient(90deg,#ef4444,#dc2626)' : 'linear-gradient(90deg,#06ffa5,#3b82f6)';
@@ -1009,111 +848,158 @@ function addCommentary(text) {
   while (feed.children.length > 25) feed.removeChild(feed.firstChild);
 }
 
-function triggerIncident() {
-  var type = INCIDENT_TYPES[Math.floor(Math.random()*INCIDENT_TYPES.length)];
+// ═══════════════════════════════════════════════════════════════
+// AN INCIDENT: whistle → the 3D replay of what happened → your decision
+// ═══════════════════════════════════════════════════════════════
+function triggerIncident(forceType) {
+  if (!MATCH || MATCH.busy || MATCH.finished) return;
+  var type = forceType || INCIDENT_TYPES[Math.floor(Math.random() * INCIDENT_TYPES.length)];
+  if (!forceType && type === MATCH.lastType) type = INCIDENT_TYPES[(INCIDENT_TYPES.indexOf(type) + 1 + Math.floor(Math.random() * 6)) % INCIDENT_TYPES.length];
   var inc = generateIncident(type);
-  MATCH.currentIncident = inc;
-  MATCH.varUsedThisIncident = false;
-
-  INCIDENT_HOTSPOT = { x: BALL.x, z: BALL.z };
-  CAM_MODE = 'incident';
-  CAM_ORBIT = 0;
-
+  MATCH.lastType = type; MATCH.sinceInc = 0;
+  MATCH.currentIncident = inc; MATCH.busy = true; MATCH.deciding = false; MATCH.varUsedThisIncident = false;
+  document.body.classList.add('inc-open');
   flashWhistle();
   addCommentary('⏸️ ' + inc.icon + ' ' + inc.title);
+  showBanner(inc.icon + '  ' + inc.title + ' — watch closely');
+  var shown = false;
+  function show() { if (shown) return; shown = true; showDecision(inc); }
+  var staged = false;
+  try { staged = W3OK ? W3.stage(inc, show) : false; } catch (e) { if (window.console) console.error(e); }
+  if (!staged) show();                                            // no 3D (or it failed): the card alone still plays
+}
 
+function showDecision(inc) {
+  if (!MATCH || MATCH.currentIncident !== inc || MATCH.deciding) return;
+  hideBanner();
   document.getElementById('incIcon').textContent = inc.icon;
   document.getElementById('incTitle').textContent = inc.title;
   document.getElementById('incDesc').textContent = inc.desc;
-
-  document.getElementById('decisionGrid').innerHTML = inc.options.map(function(opt, i) {
+  document.getElementById('decisionGrid').innerHTML = inc.options.map(function (opt, i) {
     var d = DECISION_LABELS[opt];
-    return '<button class="dec-btn ' + d.cls + '" onclick="makeDecision(\'' + opt + '\')"><span class="keynum">' + (i+1) + '</span>' + d.label + '</button>';
+    return '<button class="dec-btn ' + d.cls + '" onclick="makeDecision(\'' + opt + '\')"><span class="keynum">' + (i + 1) + '</span>' + d.label + '</button>';
   }).join('');
-
+  var info = W3OK ? W3.stageInfo() : null;
+  var canVar = MATCH.tier.hasVar && MATCH.varLeft > 0 && (info ? info.canVar : inc.type !== 'dissent');
   var varBtn = document.getElementById('varBtn');
-  var canVar = MATCH.tier.hasVar && MATCH.varLeft > 0;
   varBtn.style.display = canVar ? 'block' : 'none';
   varBtn.disabled = false;
-
+  varBtn.textContent = '📺 Review with VAR (' + MATCH.varLeft + ' left) · V';
   document.getElementById('incidentCard').style.display = 'block';
   document.getElementById('feedbackOverlay').style.display = 'none';
+  setUiPad(document.getElementById('incidentCard'));
+  MATCH.incidentTimeLeft = Math.max(5, Math.round(10 * (MATCH.fitness / 100 * 0.5 + 0.5)));
+  startDecisionTimer();
+}
 
-  var baseTime = 10;
-  MATCH.incidentTimeLeft = Math.max(5, Math.round(baseTime * (MATCH.fitness/100*0.5 + 0.5)));
+function startDecisionTimer() {
   document.getElementById('incTimer').textContent = MATCH.incidentTimeLeft;
   clearInterval(MATCH.incidentTimerInterval);
-  MATCH.incidentTimerInterval = setInterval(function() {
+  MATCH.incidentTimerInterval = setInterval(function () {
+    if (document.hidden || !MATCH || !MATCH.currentIncident) return;
     MATCH.incidentTimeLeft--;
     document.getElementById('incTimer').textContent = Math.max(0, MATCH.incidentTimeLeft);
-    if (MATCH.incidentTimeLeft <= 0) { clearInterval(MATCH.incidentTimerInterval); makeDecision('play_on'); }
+    if (MATCH.incidentTimeLeft <= 0) { clearInterval(MATCH.incidentTimerInterval); makeDecision('play_on', true); }
   }, 1000);
 }
 
 function flashWhistle() {
   var fl = document.getElementById('whistleFlash');
   fl.classList.add('flash');
-  setTimeout(function(){ fl.classList.remove('flash'); }, 120);
+  setTimeout(function () { fl.classList.remove('flash'); }, 120);
 }
 
 // ═══════════════════════════════════════════════════════════════
-// VAR REVIEW
+// VAR REVIEW — the incident replays in 3D: play, pause, scrub, slow motion, three camera angles
 // ═══════════════════════════════════════════════════════════════
+var VARUI = { drag: false, wired: false, clue: '', seen: false };
+function wireVarPanel() {
+  if (VARUI.wired) return; VARUI.wired = true;
+  var sl = document.getElementById('varSlider');
+  sl.addEventListener('input', function () { if (W3OK) W3.varSeek(parseFloat(sl.value)); });
+  ['pointerdown', 'touchstart', 'mousedown'].forEach(function (ev) { sl.addEventListener(ev, function () { VARUI.drag = true; }, { passive: true }); });
+  ['pointerup', 'touchend', 'mouseup', 'change', 'blur'].forEach(function (ev) { sl.addEventListener(ev, function () { VARUI.drag = false; }, { passive: true }); });
+  [].forEach.call(document.querySelectorAll('#varPanel [data-rate]'), function (b) { b.addEventListener('click', function () { if (W3OK) W3.varRate(parseFloat(b.getAttribute('data-rate'))); }); });
+  [].forEach.call(document.querySelectorAll('#varPanel [data-angle]'), function (b) { b.addEventListener('click', function () { if (W3OK) W3.varAngle(parseInt(b.getAttribute('data-angle'), 10)); }); });
+}
+function varToggle() { if (W3OK && MATCH && MATCH.varOpen) W3.varToggle(); }
 function openVAR() {
-  if (!MATCH.currentIncident || MATCH.varLeft <= 0) return;
+  if (!MATCH || !MATCH.currentIncident || MATCH.varLeft <= 0 || MATCH.varOpen || MATCH.deciding) return;
+  var inc = MATCH.currentIncident, info = null;
+  if (W3OK) {
+    info = W3.varOpen();
+    if (!info) { toastMsg('VAR cannot review this one — it is your call'); return; }
+  }
   clearInterval(MATCH.incidentTimerInterval);
-  MATCH.varLeft--;
-  MATCH.varUsedThisIncident = true;
+  MATCH.varLeft--; MATCH.varUsedThisIncident = true; MATCH.varOpen = true;
   MATCH.authority = Math.max(0, MATCH.authority - 3);
   updateMatchTopbar();
-  CAM_MODE = 'var'; CAM_ORBIT = 0;
-
-  var inc = MATCH.currentIncident;
-  var modal = document.createElement('div');
-  modal.id = 'varOverlay'; modal.style.display = 'flex';
-  modal.innerHTML = '<div class="var-box">'
-    + '<div class="var-title">📺 VAR REVIEW</div>'
-    + '<div class="var-clue">🔍 <b>Key Evidence:</b> ' + escH(inc.varClue) + '</div>'
-    + '<button class="fb-next" style="width:100%" onclick="closeVAR()">Return to Pitch</button>'
-    + '</div>';
-  document.body.appendChild(modal);
-}
-function closeVAR() {
-  var modal = document.getElementById('varOverlay');
-  if (modal) modal.parentNode.removeChild(modal);
-  CAM_MODE = 'incident'; CAM_ORBIT = 0;
-  if (MATCH.currentIncident) {
-    MATCH.incidentTimeLeft = Math.max(6, MATCH.incidentTimeLeft);
-    document.getElementById('incTimer').textContent = MATCH.incidentTimeLeft;
-    clearInterval(MATCH.incidentTimerInterval);
-    MATCH.incidentTimerInterval = setInterval(function() {
-      MATCH.incidentTimeLeft--;
-      document.getElementById('incTimer').textContent = Math.max(0, MATCH.incidentTimeLeft);
-      if (MATCH.incidentTimeLeft <= 0) { clearInterval(MATCH.incidentTimerInterval); makeDecision('play_on'); }
-    }, 1000);
+  document.getElementById('incidentCard').style.display = 'none';
+  if (info) {
+    wireVarPanel();
+    var sl = document.getElementById('varSlider');
+    sl.max = info.T; sl.value = info.t0;
+    document.getElementById('varMark').style.left = (info.tc / info.T * 100) + '%';
+    document.getElementById('varTitle').textContent = '📺 VAR REVIEW' + (info.label ? ' · ' + info.label : '');
+    VARUI.clue = inc.varClue; VARUI.seen = false;
+    document.getElementById('varClue').innerHTML = '🔍 <i>Watch the replay: the gold mark on the slider is the key moment.</i>';
+    document.getElementById('varPanel').style.display = 'block';
+    setUiPad(document.getElementById('varPanel'));
+    syncVarPanel();
+  } else {                                                           // no 3D: the evidence as text
+    var modal = document.createElement('div');
+    modal.id = 'varOverlay'; modal.style.display = 'flex';
+    modal.innerHTML = '<div class="var-box"><div class="var-title">📺 VAR REVIEW</div>'
+      + '<div class="var-clue">🔍 <b>Key evidence:</b> ' + escH(inc.varClue) + '</div>'
+      + '<button class="fb-next" style="width:100%" onclick="closeVAR()">Return to pitch</button></div>';
+    document.body.appendChild(modal);
   }
 }
+function closeVAR(quiet) {
+  if (!MATCH || !MATCH.varOpen) return;
+  MATCH.varOpen = false; VARUI.drag = false;
+  if (W3OK) { try { W3.varClose(); } catch (e) {} }
+  document.getElementById('varPanel').style.display = 'none';
+  var vo = document.getElementById('varOverlay'); if (vo && vo.parentNode) vo.parentNode.removeChild(vo);
+  if (quiet === true || !MATCH.currentIncident || MATCH.deciding) { setUiPad(null); return; }
+  document.getElementById('incidentCard').style.display = 'block';
+  setUiPad(document.getElementById('incidentCard'));
+  MATCH.incidentTimeLeft = Math.max(6, MATCH.incidentTimeLeft);
+  startDecisionTimer();
+}
+function syncVarPanel() {
+  if (!MATCH || !MATCH.varOpen || !W3OK) return;
+  var s = W3.varState(); if (!s) return;
+  if (!VARUI.seen && (s.dwell || s.t >= s.tc - 0.02)) { VARUI.seen = true; document.getElementById('varClue').innerHTML = '🔍 <b>Key evidence:</b> ' + escH(VARUI.clue || ''); }
+  var sl = document.getElementById('varSlider');
+  if (!VARUI.drag) sl.value = s.t;
+  document.getElementById('varTime').textContent = s.t.toFixed(1) + ' / ' + s.T.toFixed(1) + ' s';
+  document.getElementById('varPlay').textContent = s.playing ? '⏸' : (s.t >= s.T - 0.02 ? '↻' : '▶');
+  document.getElementById('varKey').style.visibility = s.dwell ? 'visible' : 'hidden';
+  [].forEach.call(document.querySelectorAll('#varPanel [data-rate]'), function (b) { b.classList.toggle('active', Math.abs(parseFloat(b.getAttribute('data-rate')) - s.rate) < 0.01); });
+  [].forEach.call(document.querySelectorAll('#varPanel [data-angle]'), function (b) { b.classList.toggle('active', parseInt(b.getAttribute('data-angle'), 10) === s.angle); });
+}
 
 // ═══════════════════════════════════════════════════════════════
-// DECISION SCORING
+// DECISION SCORING + THE OUTCOME PLAYING OUT ON THE PITCH
 // ═══════════════════════════════════════════════════════════════
-function makeDecision(choice) {
+function makeDecision(choice, timedOut) {
+  if (!MATCH || !MATCH.currentIncident || MATCH.deciding || MATCH.finished) return;
+  MATCH.deciding = true;
   clearInterval(MATCH.incidentTimerInterval);
   var inc = MATCH.currentIncident;
-  if (!inc) return;
+  if (MATCH.varOpen) closeVAR(true);
   document.getElementById('incidentCard').style.display = 'none';
+  hideBanner();
 
   var correct = getCorrectDecision(inc);
   var isCorrect = choice === correct;
-  var minorError = !isCorrect && ((choice==='play_on'&&correct==='foul') || (choice==='foul'&&correct==='play_on') || (choice==='foul'&&correct==='yellow'));
+  var minorError = !isCorrect && ((choice === 'play_on' && correct === 'foul') || (choice === 'foul' && correct === 'play_on') || (choice === 'foul' && correct === 'yellow'));
 
   MATCH.decisions++;
   if (isCorrect) MATCH.correct++;
-
   if (choice === 'yellow') MATCH.yellowCards++;
   if (choice === 'red') MATCH.redCards++;
-  if (choice === 'penalty' && isCorrect && Math.random() < 0.78) { if (Math.random()<0.5) MATCH.homeScore++; else MATCH.awayScore++; }
-  if (choice === 'goal_stands' && correct === 'goal_stands') { if (Math.random()<0.5) MATCH.homeScore++; else MATCH.awayScore++; }
 
   if (isCorrect) MATCH.authority = Math.min(100, MATCH.authority + 3);
   else if (minorError) MATCH.authority = Math.max(0, MATCH.authority - 6);
@@ -1126,27 +1012,50 @@ function makeDecision(choice) {
   fb.className = isCorrect ? 'correct' : 'wrong';
   fb.style.display = 'block';
   document.getElementById('fbTitle').className = 'fb-title ' + (isCorrect ? 'correct' : 'wrong');
-  document.getElementById('fbTitle').textContent = isCorrect ? '✅ CORRECT CALL!' : (minorError ? '⚠️ CLOSE, BUT NOT QUITE' : '❌ WRONG CALL!');
+  document.getElementById('fbTitle').textContent = isCorrect ? '✅ CORRECT CALL!' : (timedOut ? '⏱️ TOO SLOW!' : (minorError ? '⚠️ CLOSE, BUT NOT QUITE' : '❌ WRONG CALL!'));
   document.getElementById('fbDesc').textContent = inc.truthDesc;
+  clearTimeout(MATCH.fbTimer);
+  MATCH.fbTimer = setTimeout(function () { fb.style.display = 'none'; }, 7500);
 
   if (choice === 'red' && isCorrect) { var a1 = unlockAchievement('first_red'); if (a1) showAchievementToast(a1); }
   if (MATCH.varUsedThisIncident && isCorrect) { var a2 = unlockAchievement('var_save'); if (a2) showAchievementToast(a2); }
 
   MATCH.currentIncident = null;
-  CAM_MODE = 'follow';
+  var token = MATCH.outToken = (MATCH.outToken || 0) + 1;
+  function done() { if (MATCH && MATCH.outToken === token) finishIncident(); }
+  var eng = choice;
+  if (timedOut && (inc.type === 'offside' || inc.type === 'goal_check')) eng = 'goal_stands';   // no decision: the goal on the pitch stands
+  var started = false;
+  try { started = W3OK ? W3.outcome(inc, eng, {}, done) : false; } catch (e) { if (window.console) console.error(e); }
+  if (!W3OK) {                                                       // words only: the call still decides the score
+    if ((inc.type === 'offside' || inc.type === 'goal_check') && eng === 'goal_stands') textModeGoal(inc.att);
+    else if (eng === 'penalty' && Math.random() < 0.76) textModeGoal(inc.att);
+  }
+  if (!started) setTimeout(done, 400);
+  setTimeout(done, 45000);                                           // safety net: the match never stays stuck
+}
+
+function finishIncident() {
+  if (!MATCH) return;
+  MATCH.outToken = (MATCH.outToken || 0) + 1;                        // late calls from the safety net do nothing
+  if (W3OK) { try { W3.endIncident(); } catch (e) {} }
+  MATCH.busy = false; MATCH.deciding = false; MATCH.sinceInc = 0;
+  document.body.classList.remove('inc-open');
+  setUiPad(null);
+  updateMatchTopbar();
+  if (MATCH.minute >= 90 && !MATCH.finished) endMatch();
 }
 
 function nextPhase() {
   document.getElementById('feedbackOverlay').style.display = 'none';
-  if (MATCH.minute >= 90) endMatch();
 }
 
 function showAchievementToast(ach) {
   var toast = document.createElement('div');
   toast.style.cssText = 'position:fixed;top:14px;right:14px;background:rgba(14,14,30,.92);backdrop-filter:blur(8px);border:2px solid var(--a2);border-radius:12px;padding:12px 16px;z-index:600;box-shadow:0 0 20px rgba(255,210,63,.3);max-width:220px;';
-  toast.innerHTML = '<div style="font-size:1.4rem;text-align:center">'+ach.icon+'</div><div style="font-family:Bangers,cursive;font-size:.8rem;color:var(--a2);text-align:center;letter-spacing:1px;">ACHIEVEMENT</div><div style="font-size:.68rem;font-weight:700;text-align:center;">'+ach.name+'</div>';
+  toast.innerHTML = '<div style="font-size:1.4rem;text-align:center">' + ach.icon + '</div><div style="font-family:Bangers,cursive;font-size:.8rem;color:var(--a2);text-align:center;letter-spacing:1px;">ACHIEVEMENT</div><div style="font-size:.68rem;font-weight:700;text-align:center;">' + ach.name + '</div>';
   document.body.appendChild(toast);
-  setTimeout(function(){ if (toast.parentNode) toast.parentNode.removeChild(toast); }, 3500);
+  setTimeout(function () { if (toast.parentNode) toast.parentNode.removeChild(toast); }, 3500);
 }
 
 // ═══════════════════════════════════════════════════════════════
@@ -1157,10 +1066,10 @@ function endMatch() {
   MATCH.finished = true;
   clearInterval(MATCH_INTERVAL);
   clearInterval(MATCH.incidentTimerInterval);
-  CAM_MODE = 'follow';
+  if (W3OK) { try { W3.abortIncident(); W3.endIncident(); N3.sfx('whistle', 0.9); } catch (e) {} }
 
-  var accuracy = MATCH.decisions ? Math.round(MATCH.correct/MATCH.decisions*100) : 100;
-  var rating = Math.min(10, Math.max(1, Math.round(((accuracy/100)*7 + (MATCH.authority/100)*2 + (MATCH.fitness/100)*1)*10)/10));
+  var accuracy = MATCH.decisions ? Math.round(MATCH.correct / MATCH.decisions * 100) : 100;
+  var rating = Math.min(10, Math.max(1, Math.round(((accuracy / 100) * 7 + (MATCH.authority / 100) * 2 + (MATCH.fitness / 100) * 1) * 10) / 10));
   var repChange = Math.round((rating - 5.5) * 2.2);
   var oldTierIdx = getCurrentTier().idx;
   CAREER.reputation = Math.max(0, Math.min(100, CAREER.reputation + repChange));
@@ -1173,43 +1082,44 @@ function endMatch() {
   if (MATCH.fitness > 50) newAch = unlockAchievement('survivor') || newAch;
   var newTierIdx = getCurrentTier().idx;
   if (newTierIdx > oldTierIdx) newAch = unlockAchievement('promoted') || newAch;
-  if (newTierIdx === TIERS.length-1) newAch = unlockAchievement('top_tier') || newAch;
+  if (newTierIdx === TIERS.length - 1) newAch = unlockAchievement('top_tier') || newAch;
 
   saveCareer();
   showReport(accuracy, rating, repChange, newAch);
 }
 
 function showReport(accuracy, rating, repChange, newAch) {
-  document.getElementById('matchTopHud').style.display = 'none';
-  document.getElementById('commentaryFeed').style.display = 'none';
-  document.getElementById('modelStatusPanel').style.display = 'none';
-  document.getElementById('speedControls').style.display = 'none';
+  ['matchTopHud', 'commentaryFeed', 'speedControls', 'incidentCard', 'varPanel', 'feedbackOverlay'].forEach(function (id) { document.getElementById(id).style.display = 'none'; });
+  hideBanner(); document.body.classList.remove('inc-open'); document.body.classList.remove('in-match');
+  setUiPad(null);
   document.getElementById('reportScreen').classList.remove('hidden');
+  setCamSel('tv');
 
-  var emoji = rating>=8.5?'🏆':rating>=7?'🎉':rating>=5.5?'👍':rating>=4?'😬':'🤬';
-  var title = rating>=8.5?'OUTSTANDING!':rating>=7?'SOLID PERFORMANCE':rating>=5.5?'AVERAGE GAME':rating>=4?'TOUGH AFTERNOON':'DISASTER CLASS';
+  var emoji = rating >= 8.5 ? '🏆' : rating >= 7 ? '🎉' : rating >= 5.5 ? '👍' : rating >= 4 ? '😬' : '🤬';
+  var title = rating >= 8.5 ? 'OUTSTANDING!' : rating >= 7 ? 'SOLID PERFORMANCE' : rating >= 5.5 ? 'AVERAGE GAME' : rating >= 4 ? 'TOUGH AFTERNOON' : 'DISASTER CLASS';
   document.getElementById('reportEmoji').textContent = emoji;
   document.getElementById('reportTitle').textContent = title;
-  var starCount = Math.max(1, Math.round(rating/2));
-  document.getElementById('reportStars').textContent = '⭐'.repeat(starCount) + '☆'.repeat(5-starCount);
+  var starCount = Math.max(1, Math.round(rating / 2));
+  document.getElementById('reportStars').textContent = '⭐'.repeat(starCount) + '☆'.repeat(5 - starCount);
+  document.getElementById('rptScore').textContent = MATCH.home + ' ' + MATCH.homeScore + ' – ' + MATCH.awayScore + ' ' + MATCH.away;
   document.getElementById('rptAccuracy').textContent = accuracy + '%';
   document.getElementById('rptRating').textContent = rating.toFixed(1);
-  document.getElementById('rptRepChange').textContent = (repChange>=0?'+':'') + repChange;
-  document.getElementById('rptRepChange').style.color = repChange>=0 ? 'var(--a3)' : 'var(--red)';
-  document.getElementById('rptCards').textContent = MATCH.yellowCards+'🟨 '+MATCH.redCards+'🟥';
+  document.getElementById('rptRepChange').textContent = (repChange >= 0 ? '+' : '') + repChange;
+  document.getElementById('rptRepChange').style.color = repChange >= 0 ? 'var(--a3)' : 'var(--red)';
+  document.getElementById('rptCards').textContent = MATCH.yellowCards + '🟨 ' + MATCH.redCards + '🟥';
 
   var quotes = [];
-  if (rating>=7) quotes.push({team:MATCH.home, text:'Credit to the referee today — let the game flow and made the big calls correctly.'});
-  else if (rating<5) quotes.push({team:MATCH.away, text:'Not blaming the result on the official, but some of those decisions were baffling.'});
-  else quotes.push({team:MATCH.home, text:'A few decisions could have gone either way. That is football I suppose.'});
-  document.getElementById('managerQuotes').innerHTML = quotes.map(function(q){
-    return '<div class="manager-quote">"'+escH(q.text)+'" — <b>'+escH(q.team)+' manager</b></div>';
+  if (rating >= 7) quotes.push({ team: MATCH.home, text: 'Credit to the referee today — let the game flow and made the big calls correctly.' });
+  else if (rating < 5) quotes.push({ team: MATCH.away, text: 'Not blaming the result on the official, but some of those decisions were baffling.' });
+  else quotes.push({ team: MATCH.home, text: 'A few decisions could have gone either way. That is football I suppose.' });
+  document.getElementById('managerQuotes').innerHTML = quotes.map(function (q) {
+    return '<div class="manager-quote">"' + escH(q.text) + '" — <b>' + escH(q.team) + ' manager</b></div>';
   }).join('');
 
   var achEl = document.getElementById('newAchievement');
   if (newAch) {
     achEl.classList.remove('hidden');
-    achEl.innerHTML = '<div style="font-size:1.8rem">'+newAch.icon+'</div><div style="font-family:Bangers,cursive;color:var(--a2);letter-spacing:2px;">ACHIEVEMENT UNLOCKED</div><div style="font-weight:800;font-size:.82rem;">'+newAch.name+'</div>';
+    achEl.innerHTML = '<div style="font-size:1.8rem">' + newAch.icon + '</div><div style="font-family:Bangers,cursive;color:var(--a2);letter-spacing:2px;">ACHIEVEMENT UNLOCKED</div><div style="font-weight:800;font-size:.82rem;">' + newAch.name + '</div>';
   } else achEl.classList.add('hidden');
 
   if (rating >= 7) boom();
@@ -1221,21 +1131,45 @@ function returnHome() {
   renderHome();
 }
 
-function escH(s) { return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+function escH(s) { return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
 function boom() {
-  var cols = ['#ff6b35','#ffd23f','#06ffa5','#a855f7','#3b82f6','#ec4899'];
-  for (var i=0;i<50;i++){
-    var p=document.createElement('div'); p.className='cfp';
-    var sz=Math.random()*9+4;
-    p.style.cssText='left:'+Math.random()*100+'vw;background:'+cols[Math.floor(Math.random()*cols.length)]+';width:'+sz+'px;height:'+sz+'px;border-radius:'+(Math.random()>.5?'50%':'2px')+';animation:cff '+(Math.random()*2+1)+'s linear '+(Math.random()*.4)+'s forwards;';
+  var cols = ['#ff6b35', '#ffd23f', '#06ffa5', '#a855f7', '#3b82f6', '#ec4899'];
+  for (var i = 0; i < 50; i++) {
+    var p = document.createElement('div'); p.className = 'cfp';
+    var sz = Math.random() * 9 + 4;
+    p.style.cssText = 'left:' + Math.random() * 100 + 'vw;background:' + cols[Math.floor(Math.random() * cols.length)] + ';width:' + sz + 'px;height:' + sz + 'px;border-radius:' + (Math.random() > .5 ? '50%' : '2px') + ';animation:cff ' + (Math.random() * 2 + 1) + 's linear ' + (Math.random() * .4) + 's forwards;';
     document.body.appendChild(p);
-    p.addEventListener('animationend',function(){ if(p.parentNode) p.parentNode.removeChild(p); });
+    p.addEventListener('animationend', function () { if (this.parentNode) this.parentNode.removeChild(this); });
   }
 }
 
+// keyboard: 1-5 make the call, V opens VAR, C changes camera; in the VAR panel Space plays, 1-3 change angle, arrows step, Esc returns
+document.addEventListener('keydown', function (e) {
+  if (!MATCH || MATCH.finished || e.ctrlKey || e.metaKey || e.altKey) return;
+  var k = e.key, tag = e.target && e.target.tagName;
+  if (MATCH.varOpen) {
+    if (tag === 'BUTTON' && e.target.blur && (k === ' ' || k === 'Enter')) e.target.blur();   // so the key does not also "click" the focused button
+    if (k === ' ' || k === 'k') { e.preventDefault(); varToggle(); }
+    else if (k === '1' || k === '2' || k === '3') { if (W3OK) W3.varAngle(parseInt(k, 10)); }
+    else if ((k === 'ArrowLeft' || k === 'ArrowRight') && tag !== 'INPUT') { e.preventDefault(); var s = W3OK ? W3.varState() : null; if (s) W3.varSeek(s.t + (k === 'ArrowRight' ? 0.1 : -0.1)); }
+    else if (k === 'Escape' || k === 'Enter') { e.preventDefault(); closeVAR(); }
+    return;
+  }
+  if (MATCH.currentIncident && !MATCH.deciding && document.getElementById('incidentCard').style.display === 'block') {
+    var n = parseInt(k, 10);
+    if (n >= 1 && n <= 9) {
+      var btns = document.querySelectorAll('#decisionGrid .dec-btn');
+      if (btns[n - 1]) { e.preventDefault(); btns[n - 1].click(); }
+    } else if (k === 'v' || k === 'V') { if (document.getElementById('varBtn').style.display !== 'none') openVAR(); }
+    return;
+  }
+  if (k === 'c' || k === 'C') cycleCam();
+});
+document.addEventListener('visibilitychange', function () { LAST_T = performance.now(); });
+
 renderHome();
 animate();
-setTimeout(function(){ document.getElementById('loadingScreen').style.display = 'none'; }, 1000);
+requestAnimationFrame(function () { setTimeout(bootWorld, 40); });   // let the loading screen paint first, then build the stadium
 </script>
 </body>
 </html>

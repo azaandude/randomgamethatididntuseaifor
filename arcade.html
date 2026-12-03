@@ -33,6 +33,7 @@ nav{background:rgba(7,7,15,.97);backdrop-filter:blur(20px);border-bottom:1.5px s
 .hero-title{font-family:'Bangers',cursive;font-size:clamp(2.2rem,7vw,3.6rem);letter-spacing:4px;line-height:1;
   background:linear-gradient(135deg,var(--a3),var(--a2) 60%,var(--a1));-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text;}
 .hero-sub{color:var(--muted);font-size:.86rem;font-weight:700;margin-top:6px;}
+.hero-build{color:var(--muted);font-size:.64rem;font-weight:800;margin-top:5px;opacity:.65;letter-spacing:.6px;}
 
 .tabs{display:flex;gap:6px;justify-content:center;margin:12px 0 14px;flex-wrap:wrap;}
 .tabs button{font-family:'Fredoka One',cursive;font-size:.88rem;padding:9px 18px;border-radius:999px;cursor:pointer;
@@ -376,6 +377,7 @@ input[type=range]:focus-visible{outline:2px solid var(--a2);outline-offset:2px;b
   <div class="hero">
     <div class="hero-title">ARCADE CUP</div>
     <div class="hero-sub">Top-down five-a-side with real squads. Play a quick match, take on a friend, or fight through a knockout cup.</div>
+    <div class="hero-build" id="buildTag"></div>
   </div>
   <div class="tabs">
     <button id="tabQuick" class="on">⚡ Quick Match</button>
@@ -424,7 +426,7 @@ input[type=range]:focus-visible{outline:2px solid var(--a2);outline-offset:2px;b
         <div><div class="lbl" style="margin-bottom:6px">Your formation</div><div class="seg" id="segStyle">
           <button data-v="0">Balanced</button><button data-v="1">Attacking</button><button data-v="2">Defensive</button></div></div>
         <div><div class="lbl" style="margin-bottom:6px">Rules <span class="note" style="font-weight:700">same for both sides</span></div><div class="chips" id="ruleChips" style="margin:0">
-          <span class="chip" data-r="fouls">Fouls &amp; cards</span><span class="chip" data-r="offside">Offside</span><span class="chip" data-r="vr">📺 VAR</span></div></div>
+          <span class="chip" data-r="fouls">Fouls &amp; cards</span><span class="chip" data-r="offside">Offside</span><span class="chip" data-r="vr">📺 VAR</span><span class="chip" data-r="busy" title="More VAR checks: handball, goal-line, wrong player booked, dives, penalty retakes">🔥 Busy VAR</span></div></div>
         <div><div class="lbl" style="margin-bottom:6px">Camera <span class="note" style="font-weight:700">replays, VAR, penalties, free kicks, goal kicks</span></div><div class="chips" id="viewChips" style="margin:0"><span class="chip" data-v3="fx3d">🎥 3D views</span></div></div>
         <div><div class="sl"><span class="lbl">Game speed</span><output id="spdVal">1.00×</output><input type="range" id="spdSlider" min="0.4" max="1.6" step="0.05" value="1" aria-label="Game speed"><small><span>Slow-mo</span><span>Normal</span><span>Frantic</span></small></div><div class="chips" id="spdChips" style="margin:6px 0 0"><span class="chip" data-sp="0.6">🐢 Slow</span><span class="chip" data-sp="1">Normal</span><span class="chip" data-sp="1.3">🐇 Fast</span></div></div>
       </div>
@@ -480,7 +482,7 @@ input[type=range]:focus-visible{outline:2px solid var(--a2);outline-offset:2px;b
     <div class="pensui hidden" id="pensUI"></div>
     <div class="toast" id="toast"></div>
     <div class="vartag hidden" id="varTag"></div>
-    <div class="varlbl hidden" id="varLbl"></div>
+    <div class="varlbl hidden" id="varLbl"></div><div class="varlbl hidden" id="varLbl2"></div>
     <div class="rptag hidden" id="rpTag"><i></i>REPLAY</div>
     <div class="hbtns"><button class="hbtn" id="btnSub" title="Substitutions (U)">🔁</button><button class="hbtn" id="btnSpd" title="Game speed: click to cycle, or press [ and ]">1×</button><button class="hbtn" id="btnMute" title="Sound (M)">🔊</button><button class="hbtn" id="btnPause" title="Pause (P)">⏸</button></div>
     <button class="btn alt skip hidden" id="skipBtn">Skip ⏭</button>
@@ -811,7 +813,7 @@ function mkPlayer(T, def, idx) {
     st: 1, exhausted: false, sprinting: false,
     stunT: 0, tkCd: 0, tackleT: 0, tkAng: 0, tkHit: false, noPickT: 0, bumpCd: 0, kickAnim: 0, diveT: 0, diveCd: 0, diveDir: 0,
     hold: false, charge: 0, human: false, in: newInput(), cards: 0, off: false,
-    slot: null, thinkT: (idx * 0.037) % 0.2, holdT: 0, holdWait: 1, react: 0.3, runT: 0, tx: 0, ty: 0, markId: -1,
+    slot: null, thinkT: (idx * 0.037) % 0.2, holdT: 0, holdWait: 1, react: 0.3, runT: 0, tx: 0, ty: 0, markId: -1, aimA: null,
     seenKick: -1, reactT: 0, celeb: 0, ovrShow: def.ovr,
     stats: { goals: 0, assists: 0, shots: 0, tackles: 0, saves: 0, passes: 0, onTarget: 0, fouls: 0, offsides: 0 }
   };
@@ -909,7 +911,7 @@ function createMatch(cfg) {
     restart: null, kick: null, kickLockT: 0, events: [], goals: [], score: [0, 0],
     holdForReplay: !!cfg.holdForReplay, over: false, result: null, lastGoal: null, kickId: 0,
     firstKick: cfg.firstKick != null ? cfg.firstKick : 0, mustWin: !!cfg.mustWin, lastTick: 0,
-    rules: rulesFrom(cfg.rules), retired: [], ref: newRef(), 'var': { missed: [] }, varPending: null, pen: null, chain: { id: 1, team: -1 }
+    rules: rulesFrom(cfg.rules), retired: [], ref: newRef(), 'var': { missed: [], edge: null }, varPending: null, pen: null, chain: { id: 1, team: -1 }
   };
   G.clockRate = FULL_CLOCK / G.lenSec;
   var hum = cfg.human || [null, null];
@@ -996,7 +998,7 @@ function startRestart(G, type, teamIdx, x, y, takerOverride, extra) {
   taker.vx = taker.vy = 0; taker.hold = true; taker.charge = 0; taker.stunT = 0; taker.tackleT = 0;
   taker.x = x - ix * (PR + BR + 1); taker.y = y - iy * (PR + BR + 1); taker.face = Math.atan2(iy, ix);
   b.x = x; b.y = y; b.z = 0; b.vx = b.vy = b.vz = 0; b.owner = taker; b.lastTeam = teamIdx; b.lastP = taker; b.passTarget = null; b.kind = '';
-  taker.holdT = 0; taker.holdWait = 1;
+  taker.holdT = 0; taker.holdWait = 1; taker.aimA = taker.face;
   G.restart = R;
   if (type === 'corner') T.stats.corners++;
   emit(G, 'restart', { rtype: type, team: teamIdx, x: x, y: y, why: R.why || '', direct: R.direct !== false, taker: taker });
@@ -1096,15 +1098,17 @@ function simulate(G, dt) {
   playerCollisions(G);
   updateBall(G, dt);
   if (G.phase === 'play') {
-    ballPickups(G);
+    if (G.rules.fouls) handCheck(G);
+    if (G.phase === 'play') ballPickups(G);
     if (G.phase === 'play') checkBounds(G);
+    if (G.phase === 'play' && G.rules.vr) edgeWatch(G);
     var b = G.ball;
     if (b.owner) G.T[b.owner.team.idx].stats.poss += dt;
   } else if (G.phase === 'restart') {
     var R = G.restart;
     if (R) {
       G.T[R.team].stats.poss += dt;
-      if (R.t > 9.5 && !R.forced) { R.forced = true; aiRestartKick(G, R.taker, true); }
+      if (R.t > (R.taker && R.taker.human ? 14 : 9.5) && !R.forced) { R.forced = true; aiRestartKick(G, R.taker, true); }
     }
   }
 }
@@ -1235,6 +1239,100 @@ function playerCollisions(G) {
   }
 }
 
+// ---- the line a human kick follows ----------------------------------------------------------------------------------------------------
+// The aim line follows the stick, but it turns slowly while a restart is being taken and while a shot is charging, so it can be placed
+// exactly, and it is what the ball does: the kick and the drawing both come out of the functions below (humanAim, shotAim, longTarget).
+var AIM_SET = 1.7, AIM_CHG = 2.6;               // radians a second: on a restart / while a shot is charging in open play
+var CONE_SET = 0.26;                            // on a restart a team-mate this close to the line catches the ball (open play keeps its wide cone)
+function wrapAng(a) {
+  while (a > Math.PI) a -= 6.283185307179586;
+  while (a < -Math.PI) a += 6.283185307179586;
+  return a;
+}
+function rayInside(x, y, ang) {                 // how far a ray from (x, y) runs before it reaches the edge of the pitch (a little inside the lines)
+  var c = Math.cos(ang), s = Math.sin(ang), t = 1e9;
+  if (c > 1e-4) t = Math.min(t, (PW - 20 - x) / c); else if (c < -1e-4) t = Math.min(t, (20 - x) / c);
+  if (s > 1e-4) t = Math.min(t, (PH - 16 - y) / s); else if (s < -1e-4) t = Math.min(t, (16 - y) / s);
+  return Math.max(0, t);
+}
+function setAimLimit(R, ang) {                  // a throw-in or a corner cannot be aimed out of play (null: no direction)
+  if (R.type === 'throw') {
+    var n = R.y < PH / 2 ? Math.PI / 2 : -Math.PI / 2, dd = angDiff(ang, n);
+    return Math.abs(dd) > 2.9 ? null : wrapAng(n + clamp(dd, -1.2, 1.2));       // straight out of play is no direction at all: the line stays where it is
+  }
+  if (R.type === 'corner') {
+    var sx = R.x < PW / 2 ? 1 : -1, sy = R.y < PH / 2 ? 1 : -1;
+    var la = clamp(Math.atan2(Math.sin(ang) * sy, Math.cos(ang) * sx), 0.21, Math.PI / 2 - 0.21);
+    return Math.atan2(Math.sin(la) * sy, Math.cos(la) * sx);
+  }
+  return ang;
+}
+function humanAim(G, p, hi, dt) {
+  var amag = hyp(hi.mx, hi.my), want = amag > 0.2 ? Math.atan2(hi.my, hi.mx) : null;
+  var R = G.restart, set = !!(p.hold && R && R.taker === p && G.phase === 'restart');
+  if (p.aimA == null) p.aimA = (set || want == null) ? p.face : want;
+  if (hi.shootRel) return p.aimA;                                        // let go: the kick takes the line that was on the screen
+  if (set && want != null) want = setAimLimit(R, want);
+  if (set || hi.shootHeld) {
+    if (want != null) {                                                  // it turns toward the stick, slowly, and stays where it is when the stick is let go
+      var diff = angDiff(want, p.aimA), top = (set ? AIM_SET : AIM_CHG) * clamp(amag, 0.4, 1);
+      var st = Math.min(top, Math.abs(diff) * 7 + 0.3) * dt;
+      p.aimA = wrapAng(p.aimA + (Math.abs(diff) <= st ? diff : (diff > 0 ? st : -st)));
+    }
+  } else p.aimA = want != null ? want : p.face;                           // open play without a charge: the line is the stick, as it always was
+  return p.aimA;
+}
+function setStance(G, p, aim) {                 // the taker turns round the ball with the line; the ball itself stays on the spot
+  var R = G.restart;
+  p.face = aim;
+  if (R && R.taker === p && G.phase === 'restart') { var d0 = PR + BR + 1; p.x = R.x - Math.cos(aim) * d0; p.y = R.y - Math.sin(aim) * d0; }
+}
+// a shot goes along the line; one that would just clip a post gets a small nudge toward the goal mouth, and the line shows the nudge too
+function shotAim(G, p, aim) {
+  var T = p.team, b = G.ball, gx = T.dir > 0 ? PW : 0;
+  var ox = b.owner === p ? b.x : p.x, oy = b.owner === p ? b.y : p.y;
+  if (hyp(gx - ox, PH / 2 - oy) > 600 || Math.abs(angDiff(aim, Math.atan2(PH / 2 - oy, gx - ox))) > 0.6) return aim;
+  var c = Math.cos(aim);
+  if (c * T.dir <= 0.1) return aim;
+  var lo = GY0 + 15, hi = GY1 - 15, yAt = oy + Math.sin(aim) * ((gx - ox) / c);
+  var over = yAt < lo ? lo - yAt : (yAt > hi ? yAt - hi : 0);
+  if (over <= 0 || over >= 40) return aim;
+  var angT = Math.atan2(clamp(yAt, lo, hi) - oy, gx - ox);
+  return wrapAng(aim + angDiff(angT, aim) * 0.7 * (1 - over / 40));
+}
+// where a pass to a team-mate is really aimed: a little ahead of him when he is running (the kick and the line both use this)
+function passPoint(p, m, lob) {
+  var d = hyp(m.x - p.x, m.y - p.y), lead = (lob ? 0.7 : 0.32) * Math.min(1, d / 300);
+  return { x: m.x + m.vx * lead, y: m.y + m.vy * lead };
+}
+// a team-mate close to where a long kick along the line would land: the kick is played to him, and the line shows it
+function longTarget(G, p, aim, dist) {
+  var T = p.team, b = G.ball, ox = b.owner === p ? b.x : p.x, oy = b.owner === p ? b.y : p.y;
+  var lx = ox + Math.cos(aim) * dist, ly = oy + Math.sin(aim) * dist, best = null, bd = 1e9;
+  T.players.forEach(function (m, i) {
+    if (i === 0 || m === p || m.off) return;
+    var d = hyp(m.x - lx, m.y - ly), ang = Math.abs(angDiff(Math.atan2(m.y - oy, m.x - ox), aim));
+    if (d < 80 && ang < 0.3 && d < bd) { bd = d; best = m; }
+  });
+  return best;
+}
+// the line as the screen draws it: where the kick would go if it were taken now
+function aimShown(G, p, T) {
+  var R = G.restart, b = G.ball, tk = !!(R && R.taker === p && G.phase === 'restart'), throwIn = tk && R.type === 'throw';
+  var amag = hyp(T.in.mx, T.in.my);
+  var ang = p.aimA != null ? p.aimA : (amag > 0.2 ? Math.atan2(T.in.my, T.in.mx) : p.face);
+  var chg = clamp(p.charge, 0, 1), pw = 0.28 + 0.72 * chg, charging = chg > 0.02, longK = (p.isGK || throwIn) && charging, tg = null;
+  if (longK) { var lm = longTarget(G, p, ang, throwIn ? 190 + 240 * pw : 160 + 620 * pw); tg = lm ? { mate: lm } : null; }   // a punt or a long throw
+  else if (charging) ang = shotAim(G, p, ang);                                                                                // a shot goes along the line
+  else tg = pickPassTarget(G, p, ang, false, tk ? CONE_SET : 0);                                                              // a pass may lock on to a team-mate
+  if (tg && tg.mate && (tk || longK)) {                                                                                       // locked on: the line goes where the ball will
+    var pp = passPoint(p, tg.mate, longK);
+    ang = Math.atan2(clamp(pp.y, 16, PH - 16) - b.y, clamp(pp.x, 20, PW - 20) - b.x);
+  }
+  var len = throwIn ? clamp(250 + 170 * chg, 40, Math.max(40, rayInside(b.x, b.y, ang))) : 70 + 80 * chg;
+  return { ang: ang, target: tg ? tg.mate : null, len: len };
+}
+
 // the owner loses the ball; it squirts away from the challenger
 function looseFromOwner(G, o, by, speed) {
   var b = G.ball;
@@ -1261,12 +1359,15 @@ function processActions(G, p, dt) {
       p.holdT += dt;
       if (p.holdT >= GK_HOLD) { gkDistribute(G, p); return; }
     }
-    if (p.hold && amag > 0.2) { var dd = angDiff(aim, p.face); p.face += clamp(dd, -9 * dt, 9 * dt); }
+    aim = humanAim(G, p, hi, dt);                                            // the line: it turns slowly on a restart and while a shot is charging
+    if (p.hold) setStance(G, p, aim);
     if (hi.shootHeld) p.charge = Math.min(1, p.charge + dt / 0.85);
     else if (!hi.shootRel) p.charge = 0;
     if (hi.shootRel) {
-      var pw = 0.28 + 0.72 * Math.max(p.charge, 0);
-      if (p.isGK) gkKick(G, p, aim, pw); else humanShoot(G, p, aim, pw);
+      var pw = 0.28 + 0.72 * Math.max(p.charge, 0), Rt = G.restart;
+      if (p.isGK) gkKick(G, p, aim, pw);
+      else if (Rt && Rt.type === 'throw' && Rt.taker === p) gkKick(G, p, aim, pw, 190 + 240 * pw);        // shooting on a throw-in is a long throw
+      else humanShoot(G, p, aim, pw);
       p.charge = 0; return;
     }
     if (hi.passPress) { doPass(G, p, aim, false, null); return; }
@@ -1277,7 +1378,7 @@ function processActions(G, p, dt) {
       return;
     }
   } else {
-    p.charge = 0;
+    p.charge = 0; p.aimA = null;
     if (hi.shootPress) startTackle(G, p, amag > 0.2 ? aim : p.face);
   }
 }
@@ -1289,21 +1390,9 @@ function execAct(G, p, a) {
   else if (a.type === 'tackle') startTackle(G, p, a.ang);
 }
 
-// the aim assist pulls a roughly-goalward shot toward a spot inside the posts
+// a human shot goes along the line (shotAim only nudges one that would just clip a post)
 function humanShoot(G, p, aim, power, chip) {
-  var T = p.team, gx = T.dir > 0 ? PW : 0;
-  var dg = hyp(gx - p.x, PH / 2 - p.y);
-  var toGoal = Math.atan2(PH / 2 - p.y, gx - p.x);
-  if (dg < 600 && Math.abs(angDiff(aim, toGoal)) < 0.6) {
-    var c = Math.cos(aim);
-    if (c * T.dir > 0.1) {
-      var yAt = p.y + Math.sin(aim) * ((gx - p.x) / c);
-      var yt = clamp(yAt, GY0 + 15, GY1 - 15);
-      var angT = Math.atan2(yt - p.y, gx - p.x);
-      aim += angDiff(angT, aim) * 0.7;
-    }
-  }
-  doShoot(G, p, aim, power, chip);
+  doShoot(G, p, shotAim(G, p, aim), power, chip);
 }
 
 function nearestOppDist(G, m, T) {
@@ -1341,10 +1430,10 @@ function doShoot(G, p, ang, power, chip) {
   var near = nearestOppDist(G, p, T) < 40;
   var sdist = Math.abs((T.dir > 0 ? PW : 0) - b.x);
   var sigma = ((1 - p.sho / 110) * 0.2 + (power > 0.95 ? 0.03 : 0) + (near ? 0.025 : 0)) * (1 + sdist / 420);
-  if (!p.human) sigma *= D.aim; else sigma *= 0.8;
+  if (!p.human) sigma *= D.aim; else sigma = Math.min(sigma * 0.25, 0.06);       // a human shot goes where the line points; only a weak finisher from far out is a little off
   ang += gauss(G.rng) * sigma;
   var vx = Math.cos(ang) * spd, vy = Math.sin(ang) * spd, vz = 0;
-  if (power > 0.97 && G.rng() < 0.35) vz = 170 + G.rng() * 150;      // skied
+  if (power > 0.97 && G.rng() < (p.human ? 0.2 : 0.35)) vz = 170 + G.rng() * 150;      // skied
   else if (power < 0.5 && G.rng() < 0.3) vz = 90 + G.rng() * 80;     // looping effort
   var gx = T.dir > 0 ? PW : 0;
   var towards = vx * T.dir > 0, dist = Math.abs(gx - b.x);
@@ -1363,14 +1452,14 @@ function doShoot(G, p, ang, power, chip) {
   emit(G, 'shot', { p: p, power: power, on: info ? info.on : false, counted: !!info });
 }
 
-function pickPassTarget(G, p, ang, lob) {
+function pickPassTarget(G, p, ang, lob, coneOv) {
   var T = p.team, best = null, bs = -1e9;
   T.players.forEach(function (m) {
     if (m === p || m.off) return;
     var dx = m.x - p.x, dy = m.y - p.y, d = hyp(dx, dy);
     if (d < 45) return;
     var a = Math.atan2(dy, dx), diff = Math.abs(angDiff(a, ang));
-    var cone = lob ? 0.85 : 0.95;
+    var cone = coneOv || (lob ? 0.85 : 0.95);
     if (diff > cone) return;
     var open = Math.min(140, nearestOppDist(G, m, T)) / 140;
     var score = (1 - diff / cone) * 1.2 + open * 0.35 - d / 1100 * (lob ? 0.1 : 0.45);
@@ -1383,12 +1472,15 @@ function pickPassTarget(G, p, ang, lob) {
 
 function doPass(G, p, ang, lob, forced, distOverride) {
   var T = p.team, b = G.ball, D = DIFFS[T.lvl];
-  var tgt = forced || pickPassTarget(G, p, ang, lob);
+  var tk = !!(G.restart && G.restart.taker === p && G.phase === 'restart');
+  var tgt = forced || pickPassTarget(G, p, ang, lob, p.human && tk ? CONE_SET : 0);
   var tx, ty, d;
   if (tgt && tgt.mate) {
-    var m = tgt.mate; d = hyp(m.x - p.x, m.y - p.y);
-    var lead = (lob ? 0.7 : 0.32) * Math.min(1, d / 300);
-    tx = m.x + m.vx * lead; ty = m.y + m.vy * lead;
+    var pp = passPoint(p, tgt.mate, lob);
+    tx = pp.x; ty = pp.y;
+  } else if (p.human) {                                   // no team-mate: it goes along the line from the ball, shortened (not bent) to stay on the pitch
+    d = Math.min(distOverride || (lob ? 320 : 240), Math.max(40, rayInside(b.x, b.y, ang)));
+    tx = b.x + Math.cos(ang) * d; ty = b.y + Math.sin(ang) * d;
   } else {
     d = distOverride || (lob ? 320 : 240);
     tx = p.x + Math.cos(ang) * d; ty = p.y + Math.sin(ang) * d;
@@ -1397,7 +1489,7 @@ function doPass(G, p, ang, lob, forced, distOverride) {
   var dist = Math.max(30, hyp(tx - b.x, ty - b.y));
   var a = Math.atan2(ty - b.y, tx - b.x);
   var sig = (1 - p.pas / 105) * 0.075 * (lob ? 1.3 : 1);
-  if (!p.human) sig *= D.pass;
+  if (!p.human) sig *= D.pass; else sig *= 0.5;
   a += gauss(G.rng) * sig;
   var v0, vz = 0;
   if (lob) {
@@ -1408,7 +1500,7 @@ function doPass(G, p, ang, lob, forced, distOverride) {
     var Tg = clamp(dist / 420, 0.2, 1.2);
     v0 = clamp(dist * ROLL_K / (1 - Math.exp(-ROLL_K * Tg)), 280, 700);
   }
-  if (G.restart && G.restart.type === 'throw') { v0 = Math.min(v0, 430); }
+  if (G.restart && G.restart.type === 'throw' && !(lob && p.human)) { v0 = Math.min(v0, 430); }
   kickBall(G, p, Math.cos(a) * v0, Math.sin(a) * v0, vz, 'pass');
   b.passTarget = tgt && tgt.mate ? tgt.mate : null; b.passT = G.realT; b.passLob = lob;
   T.stats.passes++; p.stats.passes++;
@@ -1475,9 +1567,10 @@ function tackleCheck(G, p) {
 function updateBall(G, dt) {
   var b = G.ball;
   if (b.owner) {
-    var p = b.owner;
+    var p = b.owner, Rh = G.restart;
     var od = PR + BR + 1 + Math.sin(p.run * 4.4) * 2.0;
     var tx = p.x + Math.cos(p.face) * od, ty = p.y + Math.sin(p.face) * od;
+    if (p.hold && Rh && Rh.taker === p && G.phase === 'restart') { tx = Rh.x; ty = Rh.y; }       // a restart is played from its spot: the ball stays on the field, never beside the taker over the line
     var k = 1 - Math.exp(-30 * dt);
     b.x += (tx - b.x) * k; b.y += (ty - b.y) * k;
     b.vx = p.vx; b.vy = p.vy; b.z = 0; b.vz = 0;
@@ -1531,7 +1624,7 @@ function takeBall(G, p) {
   else if (offsideTouch(G, p)) return;
   if (b.kind === 'pass' && b.passerTeam === T.idx) T.stats.passOK++;
   b.owner = p; touch(G, b, p);
-  p.holdT = 0; p.react = DIFFS[T.lvl].react * (0.7 + 0.6 * G.rng()); p.charge = 0;
+  p.holdT = 0; p.react = DIFFS[T.lvl].react * (0.7 + 0.6 * G.rng()); p.charge = 0; p.aimA = null;
   b.kind = ''; b.passTarget = null; b.shotInfo = null;
   emit(G, 'pickup', { p: p });
 }
@@ -1619,9 +1712,12 @@ function goalLine(G, side) {
   var b = G.ball;
   if (b.z > BAR_Z + 6) { outEnd(G, side, true); return; }
   if (b.z > BAR_Z - 5 && b.vz >= -400) {          // clips the crossbar
+    var lineChk = G.rules.vr && G.rng() < Math.min(1, 0.45 * varK(G)), cm = 2 + Math.floor(G.rng() * 13);
+    if (lineChk && G.rng() < 0.5) { b.vz = Math.min(b.vz, -120); scoreGoal(G, 1 - side, { line: cm }); return; }   // it drops down behind the line
     b.x = side === 0 ? 1 : PW - 1;
     b.vx = (side === 0 ? 1 : -1) * Math.abs(b.vx) * 0.5; b.vz = -60;
     emit(G, 'post', { v: 300, bar: true });
+    if (lineChk) varLineNoGoal(G, side, cm);
     return;
   }
   scoreGoal(G, 1 - side);
@@ -1656,7 +1752,7 @@ function scoreGoal(G, scoringIdx, extra) {
   rec.score = [G.score[0], G.score[1]];
   if (!og) { scorer.stats.goals++; if (assist) assist.stats.assists++; }
   G.goals.push(rec); G.lastGoal = rec;
-  G.varPending = (extra && extra.pen) ? null : varCheckGoal(G, scoringIdx);
+  G.varPending = (extra && extra.pen) ? null : (extra && extra.line ? varLineGoal(G, scoringIdx, extra.line) : varCheckGoal(G, scoringIdx));
   b.pass = null;
   G.phase = 'goal'; G.phaseT = 0; G.restart = null;
   if (b.owner) { b.owner.hold = false; b.owner = null; }
@@ -1810,11 +1906,13 @@ function runShootout(tA, tB, rng) {
 
 function rulesFrom(r) {
   r = r || {};
-  return { fouls: r.fouls !== false, offside: r.offside !== false, vr: r.vr !== false };
+  return { fouls: r.fouls !== false, offside: r.offside !== false, vr: r.vr !== false, busy: !!r.busy };
 }
+function varK(G) { return G.rules.busy ? 3 : 1; }                // "Busy VAR" makes the extra checks three times as common
+function varCount(G, key) { G.ref.varBy[key] = (G.ref.varBy[key] || 0) + 1; }
 function newRef() {
   return { cards: [], fouls: [0, 0], yellows: [0, 0], reds: [0, 0], offsides: [0, 0], pens: [0, 0], pensScored: [0, 0], fks: [0, 0],
-           varChecks: 0, varOver: 0, varGoalsOff: [0, 0], varPens: 0 };
+           varChecks: 0, varOver: 0, varGoalsOff: [0, 0], varPens: 0, varBy: {} };
 }
 
 // ---- offside ---------------------------------------------------------------------------------------------
@@ -1869,7 +1967,7 @@ function linkMissed(G, ti) {                           // a missed foul belongs 
   var L = G.var.missed;
   for (var i = L.length - 1; i >= 0 && i >= L.length - 6; i--) {
     var m = L[i];
-    if (m.type === 'foul' && !m.chain && m.team === ti && G.realT - m.t < 4) m.chain = G.chain.id;
+    if ((m.type === 'foul' || m.type === 'hand') && !m.chain && m.team === ti && G.realT - m.t < 4) m.chain = G.chain.id;
   }
 }
 
@@ -1906,6 +2004,15 @@ function cardTruth(G, f, v, info, box) {
   return out;
 }
 
+function nearMate(G, f) {                              // the closest team-mate of a player who could be mistaken for him
+  var best = null, bd = 120;
+  f.team.players.forEach(function (m, i) {
+    if (i === 0 || m === f || m.off) return;
+    var d = hyp(m.x - f.x, m.y - f.y);
+    if (d < bd) { bd = d; best = m; }
+  });
+  return best;
+}
 // The foul has happened (f fouled v). The referee decides what he saw; VAR may correct a penalty or a red card.
 // info: { sev, won, behind, keeper }
 function callFoul(G, f, v, info) {
@@ -1919,6 +2026,19 @@ function callFoul(G, f, v, info) {
   if (truth.card === 2 && !truth.second && G.rng() < 0.25) live.card = 1;
   else if (truth.card === 1 && info.sev > 0.85 && G.rng() < 0.08) live.card = 2;
   var V = { kind: 'foul', f: f, v: v, x: sx, y: sy, t: G.realT, sev: info.sev, truth: truth, live: live, seen: seen, keeper: !!info.keeper };
+  if (truthBox && !info.keeper && info.sev < (G.rules.busy ? 0.5 : 0.3) && G.rng() < Math.min(0.9, 0.3 * varK(G))) {          // a dive: hardly any contact, but he goes down inside the area
+    V.dive = true; truth.dive = true; truth.card = 0; truth.second = false; live.card = 0;
+    if (G.rng() < 0.7) {                                                                    // the referee is fooled and points to the spot
+      live.box = true;
+      if (G.rules.vr) { varFoul(G, V, 'dive'); return; }
+      applyFoul(G, V, { card: 0, box: true, second: false });
+    }
+    return;
+  }
+  if (G.rules.vr && seen && truth.card > 0 && G.rng() < 0.09 * varK(G)) {               // the referee books the wrong man
+    var mate = nearMate(G, f);
+    if (mate) { V.wrong = mate; varFoul(G, V, 'identity'); return; }
+  }
   if (!seen) {                                         // play on. Only a clear penalty is worth a VAR intervention
     if (G.rules.vr && truthBox && info.sev >= 0.35) { varFoul(G, V, 'penalty'); return; }
     G.var.missed.push({ type: 'foul', team: ti, f: f, v: v, x: sx, y: sy, t: G.realT, sev: info.sev, chain: 0, truth: truth });
@@ -1938,20 +2058,24 @@ function sendOff(G, p) {
   if (T.activeIdx === p.idx) { T.activeIdx = -1; p.human = false; }
 }
 
-function applyFoul(G, V, dec) {
-  var f = V.f, v = V.v, T = f.team, ti = T.idx, b = G.ball, card = dec.card;
-  T.stats.fouls++; G.ref.fouls[ti]++; f.stats.fouls = (f.stats.fouls || 0) + 1;
-  var minute = Math.floor(G.clock / 60) + 1;
+// the card is shown: 1 = yellow, 2 = red (second: it is a second yellow)
+function giveCard(G, f, card, second) {
+  var T = f.team, ti = T.idx, minute = Math.floor(G.clock / 60) + 1;
   if (card === 1) {
-    f.cards++; T.stats.yellows++; G.ref.yellows[ti]++;
+    f.cards = (f.cards || 0) + 1; T.stats.yellows++; G.ref.yellows[ti]++;
     G.ref.cards.push({ team: ti, name: f.name, sname: f.sname, minute: minute, color: 'yellow' });
     emit(G, 'card', { p: f, color: 'yellow', x: f.x, y: f.y });
   } else if (card === 2) {
-    f.cards++; T.stats.reds++; G.ref.reds[ti]++;
-    G.ref.cards.push({ team: ti, name: f.name, sname: f.sname, minute: minute, color: 'red', second: !!dec.second });
-    emit(G, 'card', { p: f, color: 'red', second: !!dec.second, x: f.x, y: f.y });
+    f.cards = (f.cards || 0) + 1; T.stats.reds++; G.ref.reds[ti]++;
+    G.ref.cards.push({ team: ti, name: f.name, sname: f.sname, minute: minute, color: 'red', second: !!second });
+    emit(G, 'card', { p: f, color: 'red', second: !!second, x: f.x, y: f.y });
     sendOff(G, f);
   }
+}
+function applyFoul(G, V, dec) {
+  var f = V.f, v = V.v, T = f.team, ti = T.idx, b = G.ball, card = dec.card;
+  T.stats.fouls++; G.ref.fouls[ti]++; f.stats.fouls = (f.stats.fouls || 0) + 1;
+  giveCard(G, f, card, !!dec.second);
   var pen = !!dec.box && !V.keeper;
   emit(G, 'foul', { f: f, v: v, x: V.x, y: V.y, pen: pen, card: card, keeper: !!V.keeper, dogso: !!dec.dogso });
   if (b.owner) { b.owner.hold = false; b.owner = null; }
@@ -2053,19 +2177,127 @@ function endPenalty(G, res) {
 
 // ---- VAR -----------------------------------------------------------------------------------------------------------------
 function varFoul(G, V, reason) {
-  G.ref.varChecks++;
+  G.ref.varChecks++; varCount(G, reason === 'penalty' ? 'penalty' : (reason === 'dive' ? 'dive' : (reason === 'identity' ? 'identity' : 'card')));
   V.reason = reason;
   var T = V.truth, L = V.live;
-  if (reason === 'penalty') {
+  V.apply = function (G2) { applyFoul(G2, V, V.truth); };
+  if (reason === 'dive') {
+    V.verdict = 'NO PENALTY'; V.sub = 'No contact: ' + shortName(V.v.name) + ' went down too easily and is booked';
+    V.apply = function (G2) {
+      var second = (V.v.cards || 0) >= 1;
+      giveCard(G2, V.v, second ? 2 : 1, second);
+      G2.phase = 'play'; G2.phaseT = 0;
+      startFreeKick(G2, V.f.team.idx, V.x, V.y, { direct: false, why: 'dropball' });
+    };
+  } else if (reason === 'identity') {
+    V.verdict = 'WRONG PLAYER'; V.sub = 'The card goes to ' + shortName(V.f.name) + ', not ' + shortName(V.wrong.name);
+  } else if (reason === 'penalty') {
     if (T.box) { V.verdict = 'PENALTY'; V.sub = V.seen ? 'The contact was inside the area' : 'Contact inside the area: the referee had waved play on'; G.ref.varPens++; }
     else { V.verdict = 'NO PENALTY'; V.sub = 'The foul was outside the area: free kick'; }
   } else if (T.card === 2) { V.verdict = 'RED CARD'; V.sub = T.dogso ? 'Denied a clear goal-scoring chance' : 'Serious foul play'; }
   else { V.verdict = 'YELLOW CARD ONLY'; V.sub = 'Not worthy of a red card'; }
   V.overturn = true;
-  V.apply = function (G2) { applyFoul(G2, V, V.truth); };
   G.varPending = V;
   G.phase = 'var'; G.phaseT = 0;
   emit(G, 'varstart', { kind: 'foul', V: V });
+}
+
+// ---- handball: a flying ball strikes the arm of an outfield player -------------------------------------------------------
+var HAND_Z0 = 9, HAND_Z1 = 30, HAND_P = 0.045;           // arm height band (height units), chance that a ball through it hits an arm
+function handCheck(G) {
+  var b = G.ball;
+  if (b.owner || !b.lastP || b.z < HAND_Z0 || b.z > HAND_Z1 || hyp(b.vx, b.vy) < 120) return;
+  var all = G.all, reach = PR + BR + 2, i, p, dx, dy;
+  for (i = 0; i < all.length; i++) {
+    p = all[i];
+    if (p.isGK || p.off || p === b.lastP || p.stunT > 0 || p.tackleT > 0 || p.diveT > 0) continue;
+    dx = b.x - p.x; dy = b.y - p.y;
+    if (dx > reach || dx < -reach || dy > reach || dy < -reach || hyp(dx, dy) > reach) continue;
+    if (G.realT - (p.handT || -9) < 1.6) continue;                                // one roll per contact
+    p.handT = G.realT;
+    if (G.rng() < HAND_P * varK(G) * (inBox(p.team.idx, p.x, p.y) ? 2 : 1)) { handBall(G, p); return; }
+  }
+}
+function handBall(G, p) {
+  var b = G.ball, ti = p.team.idx, deliberate = G.rng() < 0.45;
+  var truth = { offence: deliberate || G.rng() < 0.45, deliberate: deliberate };
+  var seen = G.rng() > 0.38, live = seen && truth.offence;
+  if (seen && G.rng() < 0.1) live = !live;                                          // the referee reads the arm wrongly
+  var box = inBox(ti, clamp(p.x, 4, PW - 4), clamp(p.y, 4, PH - 4));
+  var V = { kind: 'hand', p: p, x: clamp(p.x, 10, PW - 10), y: clamp(p.y, 10, PH - 10), z: b.z, t: G.realT, team: ti, truth: truth, live: live, seen: seen, box: box };
+  var nx = b.x - p.x, ny = b.y - p.y, d = hyp(nx, ny) || 1;                           // the ball runs on, slower
+  nx /= d; ny /= d;
+  b.vx = b.vx * 0.55 + nx * 60; b.vy = b.vy * 0.55 + ny * 60; b.vz = Math.max(0, b.vz) * 0.5;
+  if (b.pass && b.pass.team !== ti) b.pass = null;
+  touch(G, b, p); b.kind = ''; b.passTarget = null; p.noPickT = 0.2;
+  emit(G, 'armhit', { p: p, x: p.x, y: p.y, z: V.z });
+  if (live) {
+    if (G.rules.vr && !truth.offence) { varHand(G, V, 'overturn'); return; }
+    applyHand(G, V);
+    return;
+  }
+  if (!truth.offence || !G.rules.vr) return;
+  if (box) { varHand(G, V, 'penalty'); return; }
+  G.var.missed.push({ type: 'hand', team: ti, p: p, x: V.x, y: V.y, z: V.z, t: G.realT, chain: 0, V: V });   // a goal in this attack will be checked
+  if (G.var.missed.length > 12) G.var.missed.shift();
+}
+function applyHand(G, V) {
+  var p = V.p, T = p.team, ti = T.idx, b = G.ball, card = 0;
+  T.stats.fouls++; G.ref.fouls[ti]++; p.stats.fouls = (p.stats.fouls || 0) + 1;
+  if (V.truth.deliberate && G.rng() < (V.box ? 0.4 : 0.22)) {
+    card = (p.cards || 0) >= 1 ? 2 : 1;
+    if (card === 2 && G.ref.reds[ti] >= 2) card = 1;
+    giveCard(G, p, card, card === 2 && (p.cards || 0) >= 1);
+  }
+  emit(G, 'hand', { p: p, x: V.x, y: V.y, pen: V.box, card: card });
+  if (b.owner) { b.owner.hold = false; b.owner = null; }
+  if (V.box) startPenalty(G, 1 - ti, null);
+  else startFreeKick(G, 1 - ti, V.x, V.y, { direct: true, why: 'hand' });
+}
+function varHand(G, V, reason) {
+  G.ref.varChecks++; varCount(G, 'hand');
+  V.reason = reason; V.overturn = true;
+  if (reason === 'penalty') {
+    V.verdict = 'PENALTY'; V.sub = 'Handball by ' + shortName(V.p.name) + ' inside the area: the arm was away from the body'; G.ref.varPens++;
+    V.apply = function (G2) { applyHand(G2, V); };
+  } else {
+    V.verdict = 'NO HANDBALL'; V.sub = (V.box ? 'No penalty: ' : 'No free kick: ') + 'the ball hit the arm in a natural position';
+    V.apply = function (G2) { G2.phase = 'play'; G2.phaseT = 0; startFreeKick(G2, V.team, V.x, V.y, { direct: false, why: 'dropball' }); };
+  }
+  G.varPending = V; G.phase = 'var'; G.phaseT = 0;
+  emit(G, 'varstart', { kind: 'hand', V: V });
+}
+
+// ---- goal-line technology ---------------------------------------------------------------------------------------------------
+function varLineGoal(G, si, cm) {                       // the ball dropped behind the line off the underside of the bar: a goal, confirmed
+  var b = G.ball;
+  G.ref.varChecks++; varCount(G, 'line');
+  return { kind: 'goal', reason: 'line', overturn: false, verdict: 'GOAL!', sub: 'Goal-line technology: the whole ball crossed the line by ' + cm + ' cm',
+           cm: cm, team: si, t: G.realT, x: b.x, y: b.y, z: b.z, side: 1 - si };
+}
+function varLineNoGoal(G, side, cm) {                   // off the bar and back out: the line did not see it cross
+  var b = G.ball;
+  var V = { kind: 'line', reason: 'line', t: G.realT, side: side, cm: cm, team: 1 - side, x: b.x, y: b.y, z: b.z, overturn: false, verdict: 'NO GOAL',
+            sub: 'The ball did not cross the line: ' + cm + ' cm short', apply: function (G2) { G2.phase = 'play'; G2.phaseT = 0; } };
+  G.ref.varChecks++; varCount(G, 'line');
+  G.varPending = V; G.phase = 'var'; G.phaseT = 0;
+  emit(G, 'varstart', { kind: 'line', V: V });
+}
+// how close did the ball come to a line this possession? (for the "ball still in play" check on a goal)
+function edgeWatch(G) {
+  var b = G.ball, dx, dy, d, nvx = 0, nvy = 0, sp, vin;
+  if (b.owner || G.chain.team < 0) return;
+  dx = Math.min(b.x, PW - b.x); dy = Math.min(b.y, PH - b.y);
+  if (b.y > GY0 && b.y < GY1) dx = 1e9;                                          // across the mouth of the goal it is a goal, not a line
+  d = Math.min(dx, dy);
+  if (d < 0 || d > BR * (G.rules.busy ? 1.5 : 0.8)) return;
+  sp = hyp(b.vx, b.vy);
+  if (sp < 120) return;
+  if (dx <= dy) nvx = b.x < PW / 2 ? 1 : -1; else nvy = b.y < PH / 2 ? 1 : -1;
+  vin = b.vx * nvx + b.vy * nvy;
+  if (vin > 0.35 * sp) return;                                                   // leaving the line: not a near miss
+  var E = G.var.edge;
+  if (!E || E.chain !== G.chain.id || d < E.d) G.var.edge = { chain: G.chain.id, team: G.chain.team, d: d, x: b.x, y: b.y, t: G.realT, vert: dy < dx };
 }
 
 // a goal has just been scored by team si: was there an unseen offside or foul earlier in the same attack?
@@ -2074,14 +2306,26 @@ function varCheckGoal(G, si) {
   var list = G.var.missed, best = null, i, m;
   for (i = list.length - 1; i >= 0; i--) {
     m = list[i];
-    if (m.used || m.team !== si || m.chain !== G.chain.id || G.chain.team !== si || G.realT - m.t > 16) continue;
+    var okChain = (m.chain === G.chain.id && G.chain.team === si) || (m.type === 'hand' && !m.chain && G.realT - m.t < 4);   // an arm that sends it straight in has no chain yet
+    if (m.used || m.team !== si || !okChain || G.realT - m.t > 16) continue;
     if (!best || (m.type === 'offside' && best.type !== 'offside')) best = m;
   }
-  if (!best) return null;
+  if (!best) {                                                                       // nothing wrong: but was the ball nearly out in this attack?
+    var E = G.var.edge;
+    if (E && !E.used && E.team === si && G.chain.team === si && G.realT - E.t < 10 && G.rng() < 0.6) {
+      E.used = true; G.ref.varChecks++; varCount(G, 'inplay');
+      var spare = Math.max(1, Math.round((BR - E.d) * 0.0469 * 100 * 0.5));
+      return { kind: 'goal', reason: 'inplay', overturn: false, verdict: 'GOAL STANDS', sub: 'The ball was still in play: part of it stayed on the line', cm: spare,
+               team: si, t: E.t, x: E.x, y: E.y, vert: E.vert };
+    }
+    return null;
+  }
   best.used = true;
-  G.ref.varChecks++;
+  G.ref.varChecks++; varCount(G, best.type === 'offside' ? 'offside' : (best.type === 'hand' ? 'hand' : 'buildup'));
   var V = { kind: 'goal', reason: best.type, m: best, t: best.t, team: si, x: best.x, y: best.y };
-  if (best.type === 'offside') {
+  if (best.type === 'hand') {
+    V.overturn = true; V.verdict = 'NO GOAL'; V.sub = 'Handball by ' + shortName(best.p.name) + ' in the build-up'; V.p = best.p; V.z = best.z; V.truth = best.V ? best.V.truth : null;
+  } else if (best.type === 'offside') {
     V.overturn = true; V.verdict = 'NO GOAL'; V.sub = 'Offside: ' + shortName(best.p.name) + ' was ' + (best.margin * 0.0469).toFixed(2) + ' m beyond the last defender';
     V.p = best.p; V.line = best.line; V.margin = best.margin; V.kickT = best.kickT;
   } else {
@@ -2105,6 +2349,9 @@ function varDisallow(G, V) {
   if (V.reason === 'offside') {
     T.stats.offsides++; G.ref.offsides[si]++;
     startFreeKick(G, 1 - si, m.x, m.y, { direct: false, why: 'offside' });
+  } else if (V.reason === 'hand') {
+    T.stats.fouls++; G.ref.fouls[si]++; m.p.stats.fouls = (m.p.stats.fouls || 0) + 1;
+    startFreeKick(G, 1 - si, m.x, m.y, { direct: true, why: 'hand' });
   } else {
     applyFoul(G, { f: m.f, v: m.v, x: m.x, y: m.y, keeper: false }, m.truth);
   }
@@ -2122,15 +2369,10 @@ function varResolve(G) {
 }
 
 // ---- the keeper with the ball ------------------------------------------------------------------------------------------------
-// a human keeper kicks it long: power sets the distance, the aim snaps to a team-mate near the landing spot
-function gkKick(G, p, aim, power) {
-  var T = p.team, dist = 160 + 620 * clamp(power, 0, 1);
-  var lx = p.x + Math.cos(aim) * dist, ly = p.y + Math.sin(aim) * dist, best = null, bd = 1e9;
-  T.players.forEach(function (m, i) {
-    if (i === 0 || m.off) return;
-    var d = hyp(m.x - lx, m.y - ly), ang = Math.abs(angDiff(Math.atan2(m.y - p.y, m.x - p.x), aim));
-    if (d < 95 && ang < 0.45 && d < bd) { bd = d; best = m; }
-  });
+// a human keeper kicks it long (and a human thrower throws it long): power sets the distance, a team-mate right on the line near the landing spot gets it
+function gkKick(G, p, aim, power, distOv) {
+  var dist = distOv || (160 + 620 * clamp(power, 0, 1));
+  var best = longTarget(G, p, aim, dist);
   doPass(G, p, aim, true, best ? { mate: best } : {}, dist);               // {} = no target: it flies where he aimed, not to whoever is nearest
 }
 
@@ -2573,11 +2815,43 @@ var R = {
   kitHome: '#d33', kitAway: '#36c', celebT: 0, lastBall: null, cardFx: [], offFx: null
 };
 
+// a 2D context, asked for in more than one way; null only when the browser really refuses
+function getCtx2d(cv) {
+  var c = null;
+  try { c = cv.getContext('2d'); } catch (e) {}
+  if (!c) { try { c = cv.getContext('2d', { alpha: false }); } catch (e2) {} }
+  return c || null;
+}
+var RFAIL = '';                                          // why there is no drawing surface, for the message
+function watchCanvas(cv) {
+  try { if (R.ro) R.ro.disconnect(); } catch (e) {}
+  R.ro = null;
+  if (window.ResizeObserver) { try { R.ro = new ResizeObserver(resizeRender); R.ro.observe(cv); } catch (e2) {} }
+}
+// makes sure the pitch canvas has a 2D context (true when it does); a canvas that refused once is swapped for a fresh one
+function ensureRender() {
+  if (R.c) return true;
+  var cv = R.cvs || $('pitch');
+  if (!cv) { RFAIL = 'the canvas is missing from the page'; return false; }
+  R.cvs = cv; R.c = getCtx2d(cv);
+  if (!R.c) {
+    try {
+      var fresh = document.createElement('canvas');
+      fresh.id = cv.id; fresh.className = cv.className;
+      cv.parentNode.replaceChild(fresh, cv);
+      R.cvs = fresh; R.c = getCtx2d(fresh); watchCanvas(fresh);
+    } catch (e3) {}
+  }
+  if (!R.c) { RFAIL = 'this browser would not create a 2D canvas'; return false; }
+  RFAIL = ''; R.w = 0;                                   // the next resize rebuilds everything
+  try { resizeRender(); } catch (e4) {}
+  return true;
+}
 function initRender(canvas) {
-  R.cvs = canvas; R.c = canvas.getContext('2d');
-  resizeRender();
-  window.addEventListener('resize', resizeRender);
-  if (window.ResizeObserver) { try { new ResizeObserver(resizeRender).observe(canvas); } catch (e) {} }
+  R.cvs = canvas; R.c = null;
+  ensureRender();
+  if (!R.wired) { R.wired = true; window.addEventListener('resize', resizeRender); }
+  if (R.cvs) watchCanvas(R.cvs);
 }
 function computeScale() {
   var fit = Math.min(R.w / (PW + 70), R.h / (PH + 70));
@@ -2613,10 +2887,16 @@ function buildStage(force) {
   var want = clamp(R.scale * R.dpr, 0.6, 2);
   var key = R.kitHome + R.kitAway;
   if (!force && R.stage && Math.abs(want - R.stageScale) / want < 0.25 && key === R.stageKey) return;
-  var S = want;
-  var cv = R.stage || document.createElement('canvas');
-  cv.width = Math.round((PW + 2 * MARGX) * S); cv.height = Math.round((PH + 2 * MARG) * S);
-  var c = cv.getContext('2d');
+  var S = want > 0 ? want : 1;
+  var small = document.body.classList.contains('has-touch') || Math.min(window.innerWidth || 1000, window.innerHeight || 1000) < 560;
+  S = Math.min(S, Math.sqrt((small ? 1.6e6 : 5e6) / ((PW + 2 * MARGX) * (PH + 2 * MARG))));     // about 6 MB on a phone
+  var cv = R.stage || document.createElement('canvas'), c = null, tries = 0;
+  while (!c && tries < 4) {                              // a surface that will not fit is tried again, smaller
+    cv.width = Math.max(8, Math.round((PW + 2 * MARGX) * S)); cv.height = Math.max(8, Math.round((PH + 2 * MARG) * S));
+    c = getCtx2d(cv);
+    if (!c) { S = S * 0.7; tries++; }
+  }
+  if (!c) { R.stage = null; R.stageScale = want; R.stageKey = key; return; }          // drawScene then draws a plain pitch
   c.setTransform(S, 0, 0, S, MARGX * S, MARG * S);
   var rng = mulberry32(12345);
   // dark surround
@@ -2911,14 +3191,48 @@ function drawBall(c, B) {
 
 // ---- one frame --------------------------------------------------------------------------------------------
 // opts: {t, aim:{x,y,ang,target}, replay:bool}
+// the plain pitch used when the stage picture could not be built (almost no memory): grass, lines and goals
+function flatPitch(c) {
+  c.fillStyle = '#080b14'; c.fillRect(-MARGX, -MARG, PW + 2 * MARGX, PH + 2 * MARG);
+  c.fillStyle = '#196f2f'; c.fillRect(-22, -22, PW + 44, PH + 44);
+  var n = 14, sw = PW / n, k;
+  for (k = 0; k < n; k++) { c.fillStyle = k % 2 ? '#1d7a34' : '#228a3b'; c.fillRect(k * sw, 0, sw + 0.5, PH); }
+  c.strokeStyle = 'rgba(255,255,255,0.88)'; c.lineWidth = 2.6; c.lineJoin = 'round';
+  c.strokeRect(0, 0, PW, PH);
+  c.beginPath(); c.moveTo(PW / 2, 0); c.lineTo(PW / 2, PH); c.stroke();
+  c.beginPath(); c.arc(PW / 2, PH / 2, 70, 0, 6.2832); c.stroke();
+  c.strokeRect(0, BOXY0, BOXD, BOXY1 - BOXY0); c.strokeRect(PW - BOXD, BOXY0, BOXD, BOXY1 - BOXY0);
+  c.strokeRect(0, SIXY0, SIXD, SIXY1 - SIXY0); c.strokeRect(PW - SIXD, SIXY0, SIXD, SIXY1 - SIXY0);
+  c.fillStyle = 'rgba(6,20,12,0.62)'; c.fillRect(-GOALD, GY0, GOALD, GY1 - GY0); c.fillRect(PW, GY0, GOALD, GY1 - GY0);
+  c.strokeStyle = 'rgba(255,255,255,0.9)'; c.lineWidth = 2.4;
+  c.strokeRect(-GOALD, GY0, GOALD, GY1 - GY0); c.strokeRect(PW, GY0, GOALD, GY1 - GY0);
+}
+// the browser would not give the game a canvas: say so and offer a retry, rather than failing on every frame
+var NOSURF = null;
+function nsClose() { var o = document.getElementById('nsOverlay'); if (o && o.parentNode) o.parentNode.removeChild(o); }
+function noSurface(again) {
+  if (NOSURF) return;
+  NOSURF = again || function () {};
+  if (M) { try { cancelAnimationFrame(M.raf); } catch (e) {} }
+  nsClose();
+  var o = document.createElement('div'); o.id = 'nsOverlay';
+  o.style.cssText = 'position:fixed;left:0;top:0;right:0;bottom:0;z-index:9999;background:rgba(5,7,13,.92);display:flex;padding:14px;overflow:auto';
+  o.innerHTML = '<div class="mbox"><div class="h2">The pitch could not be drawn</div><div class="note" style="margin:6px 0 10px">Your browser would not give the game a canvas to draw on (' + esc(RFAIL || 'no reason given') + ').</div>' +
+    '<div class="note" style="margin:0 0 12px">Close other tabs and try again. If it keeps happening, switch off canvas-blocking or privacy add-ons for this page (in Firefox also the &quot;resist fingerprinting&quot; setting), or try another browser.</div>' +
+    '<div class="row" style="justify-content:center"><button class="btn" id="nsTry">↻ Try again</button> <button class="btn alt" id="nsBack">☰ Back to menu</button></div></div>';
+  document.body.appendChild(o);
+  $('nsTry').onclick = function () { var f = NOSURF; NOSURF = null; nsClose(); if (ensureRender()) f(); else noSurface(f); };
+  $('nsBack').onclick = function () { NOSURF = null; nsClose(); showMenu(); };
+}
 function drawScene(V, G, opts) {
+  if (!R.c && !ensureRender()) { noSurface(function () { if (M) { M.last = 0; M.raf = requestAnimationFrame(frame); } }); return; }
   var c = R.c, cam = R.cam, s = R.scale, dpr = R.dpr, t = opts.t || 0;
   c.setTransform(1, 0, 0, 1, 0, 0);
   c.fillStyle = '#05070d'; c.fillRect(0, 0, R.cvs.width, R.cvs.height);
   var sc = s * (1 + 0.035 * cam.punch) * dpr;
   var sx = cam.shake ? (Math.random() - 0.5) * cam.shake : 0, sy = cam.shake ? (Math.random() - 0.5) * cam.shake : 0;
   c.setTransform(sc, 0, 0, sc, R.cvs.width / 2 - (cam.x - sx / s) * sc, R.cvs.height / 2 - (cam.y - sy / s) * sc);
-  if (R.stage) c.drawImage(R.stage, -MARGX, -MARG, PW + 2 * MARGX, PH + 2 * MARG);
+  if (R.stage) c.drawImage(R.stage, -MARGX, -MARG, PW + 2 * MARGX, PH + 2 * MARG); else flatPitch(c);
   // crowd flash after a goal
   if (R.flash > 0) {
     c.globalAlpha = Math.min(0.5, R.flash * 0.6); c.fillStyle = R.flashCol;
@@ -3018,7 +3332,7 @@ function drawOverlays(c, V, G, opts, t) {
     // aim line and pass target
     var A = opts.aim && opts.aim[p.team];
     if (A && p.hasBall) {
-      var len = 70 + 80 * p.charge;
+      var len = A.len != null ? A.len : 70 + 80 * p.charge;
       c.strokeStyle = 'rgba(255,255,255,0.55)'; c.lineWidth = 2.2; c.setLineDash([5, 6]);
       c.beginPath(); c.moveTo(p.x + Math.cos(A.ang) * 20, p.y + Math.sin(A.ang) * 20); c.lineTo(p.x + Math.cos(A.ang) * (20 + len), p.y + Math.sin(A.ang) * (20 + len)); c.stroke(); c.setLineDash([]);
       var ex = p.x + Math.cos(A.ang) * (20 + len), ey = p.y + Math.sin(A.ang) * (20 + len);
@@ -3215,11 +3529,13 @@ function shuffle(a) { for (var i = a.length - 1; i > 0; i--) { var j = Math.floo
 function pad2(n) { return (n < 10 ? '0' : '') + n; }
 
 var KEY_STATS = 'nom_arcade', KEY_SET = 'nom_arcade_set', KEY_CUP = 'nom_arcade_cup';
+var BUILD = { n: 6, date: '28 Nov 2026' };               // shown on the menu and in error messages; version.json carries the newest number
 var UI = {
   teams: [], byId: {}, leagues: [], you: null, opp: null, focus: 'you', q: '', kind: 'all', league: '', shown: 60, tab: 'quick',
-  set: { players: 1, diff: 1, len: 180, style: 0, sound: true, you: 'c:Arsenal', opp: 'c:Man City', cupPool: 'all', fx3d: true, rules: { fouls: true, offside: true, vr: true }, speed: 1, cd: null, keys: null, lineups: {} },
+  set: { players: 1, diff: 1, len: 180, style: 0, sound: true, you: 'c:Arsenal', opp: 'c:Man City', cupPool: 'all', fx3d: true, rules: { fouls: true, offside: true, vr: true, busy: false }, speed: 1, cd: null, keys: null, lineups: {} },
   G: null, match: null, inGame: false, paused: false, touchMode: false, cup: null
 };
+var SET_DEFAULT = JSON.stringify(UI.set);
 
 // ---- stats ---------------------------------------------------------------------------
 function defStats() {
@@ -3228,7 +3544,13 @@ function defStats() {
 }
 function loadStats() {
   var s = lsGet(KEY_STATS, null), d = defStats();
-  if (s && typeof s === 'object') for (var k in d) if (s[k] !== undefined) d[k] = s[k];
+  if (s && typeof s === 'object') for (var k in d) {
+    if (s[k] === undefined) continue;
+    var dv = d[k], sv = s[k];
+    if (dv !== null && typeof dv === 'object') { if (sv && typeof sv === 'object' && (sv instanceof Array) === (dv instanceof Array)) d[k] = sv; }
+    else if (typeof dv === 'number') { if (typeof sv === 'number' && isFinite(sv)) d[k] = sv; }
+    else d[k] = sv;                                       // biggestWin starts as null: any saved value
+  }
   return d;
 }
 function saveStats(s) { lsSet(KEY_STATS, s); }
@@ -3375,7 +3697,8 @@ function getPool(t) {
   return out;
 }
 function poolBy(t) {
-  if (!t._pmap) { t._pmap = {}; getPool(t).forEach(function (d) { t._pmap[d.name] = d; }); }
+  var pool = getPool(t);                                  // first: building the pool also clears the name map
+  if (!t._pmap) { t._pmap = {}; pool.forEach(function (d) { t._pmap[d.name] = d; }); }
   return t._pmap;
 }
 function autoSubs(t, start) {
@@ -4113,7 +4436,7 @@ function wireMenu() {
     var c = e.target.closest ? e.target.closest('.chip') : null;
     if (!c) return;
     var k = c.getAttribute('data-r');
-    if (!UI.set.rules) UI.set.rules = { fouls: true, offside: true, vr: true };
+    if (!UI.set.rules) UI.set.rules = { fouls: true, offside: true, vr: true, busy: false };
     UI.set.rules[k] = !UI.set.rules[k];
     lsSet(KEY_SET, UI.set); renderSegs(); try { sfxClick(); } catch (er) {}
   });
@@ -4392,6 +4715,7 @@ function toggleMute() {
 function launchMatch(o) {
   try { audInit(); } catch (e) {}
   if (M) stopMatch();
+  if (!ensureRender()) { noSurface(function () { launchMatch(o); }); return; }
   applyCustomDiff();
   var players = o.players, ins = [null, null];
   if (players >= 1) ins[0] = newInput();
@@ -4412,24 +4736,26 @@ function launchMatch(o) {
     rp: null, rpNext: null, maxDef: [0, 0], hud: {}, bannerUntil: 0, sayT: -9, sayPrio: 0, auto: players === 0, cd: 4, crowdT: 0, possT: 0,
     touchOn: players === 1 && document.body.classList.contains('has-touch'), roundName: o.roundName || '', halfFormDone: false, pens: null, vr: null, defSnap: null, sp: null, goalDir: 1
   };
-  if (UI.set.fx3d !== false) r3Load();
-  clearTouch();
-  R.zoomT = 1; R.zoom = 1; R.scale = computeScale();
-  setKits(G.T[0].color, G.T[1].color);
-  recReset(); R.parts.length = 0; R.flash = 0; R.cam.shake = 0; R.cam.punch = 0;
-  $('menu').classList.add('hidden'); $('result').classList.add('hidden'); $('game').classList.remove('hidden');
-  $('touch').style.display = players === 1 ? '' : 'none';
-  $('skipBtn').classList.add('hidden'); hideModal(); clearOvl(); $('toast').classList.remove('on'); varTag(false);
-  var pu = $('pensUI'); if (pu) { pu.classList.add('hidden'); pu.innerHTML = ''; }
-  window.scrollTo(0, 0);
-  resizeRender();
-  updateActive(G);
-  setupHUD();
-  updateMuteBtns();
-  setSpeed(M.speed, true);
-  showIntro();
-  M.last = 0;
-  M.raf = requestAnimationFrame(frame);
+  try {
+    if (UI.set.fx3d !== false) r3Load();
+    clearTouch();
+    R.zoomT = 1; R.zoom = 1; R.scale = computeScale();
+    setKits(G.T[0].color, G.T[1].color);
+    recReset(); R.parts.length = 0; R.flash = 0; R.cam.shake = 0; R.cam.punch = 0;
+    $('menu').classList.add('hidden'); $('result').classList.add('hidden'); $('game').classList.remove('hidden');
+    $('touch').style.display = players === 1 ? '' : 'none';
+    $('skipBtn').classList.add('hidden'); hideModal(); clearOvl(); $('toast').classList.remove('on'); varTag(false);
+    var pu = $('pensUI'); if (pu) { pu.classList.add('hidden'); pu.innerHTML = ''; }
+    window.scrollTo(0, 0);
+    resizeRender();
+    updateActive(G);
+    setupHUD();
+    updateMuteBtns();
+    setSpeed(M.speed, true);
+    showIntro();
+    M.last = 0;
+    M.raf = requestAnimationFrame(frame);
+  } catch (err) { fatal(err); }
 }
 function stopMatch() {
   if (!M) return;
@@ -4558,10 +4884,7 @@ function aimInfo(G) {
     if (!T.human || T.activeIdx < 0) continue;
     var p = T.players[T.activeIdx];
     if (!p || G.ball.owner !== p) continue;
-    var amag = hyp(T.in.mx, T.in.my);
-    var ang = amag > 0.2 ? Math.atan2(T.in.my, T.in.mx) : p.face;
-    var tg = pickPassTarget(G, p, ang, false);
-    out[ti] = { ang: ang, target: tg ? tg.mate : null };
+    out[ti] = aimShown(G, p, T);
   }
   return out;
 }
@@ -4589,6 +4912,8 @@ function render3D(m3, G, dt) {
   if (m3 === 'replay') {
     var rp = M.rp, n = rp.frames.length, cur = rp.frames[clamp(Math.floor(rp.pos), 0, n - 1)];
     V = replayView(G, rp.frames, rp.pos); o.rel = cur[4] - rp.goalReal; o.goalDir = rp.goalDir;
+    o.rate = rp.rate || 1;
+    if (rp.rec && !rp.rec.og) { var si = G.all.indexOf(rp.rec.scorer); if (si >= 0 && V.pl[si]) { o.scorerV = V.pl[si]; o.scorerTag = String(rp.rec.scorer.sname || rp.rec.scorer.name || '').toUpperCase() + ' ' + rp.rec.minute + "'"; } }
   }
   else if (m3 === 'var') { V = replayView(G, M.vr.frames, M.vr.pos); o.review = M.vr; }
   else if (m3 === 'pens') { V = r3PensView(G); o.end = M.pens.phase === 'end'; }
@@ -4707,6 +5032,7 @@ function onEvent(e) {
     case 'foul': onFoul(e); break;
     case 'card': onCard(e); break;
     case 'offside': onOffside(e); break;
+    case 'hand': onHand(e); break;
     case 'penalty': startPenKick(e); break;
     case 'varstart': startVar(e); break;
     case 'varover': onVarOver(e); break;
@@ -4718,15 +5044,17 @@ function onEvent(e) {
 function onRestart(e) {
   var G = M.G, T = G.T[e.team], nm = esc(T.def.name), fk = e.rtype === 'freekick', gk = !!(e.taker && e.taker.isGK);
   var label = e.rtype === 'corner' ? 'CORNER' : (e.rtype === 'goalkick' ? 'GOAL KICK' : (fk ? (e.direct === false ? 'INDIRECT FREE KICK' : 'FREE KICK') : 'THROW-IN'));
-  var pre = fk ? (e.why === 'offside' ? 'OFFSIDE · ' : (e.why === 'foul' ? 'FOUL · ' : '')) : '';
+  var pre = fk ? (e.why === 'offside' ? 'OFFSIDE · ' : (e.why === 'foul' ? 'FOUL · ' : (e.why === 'hand' ? 'HANDBALL · ' : (e.why === 'dropball' ? 'DROP BALL · ' : '')))) : '';
   toast(pre + label + ' · ' + T.def.name, 1800);
   if (e.rtype === 'corner') say('Corner to <b>' + nm + '</b>', 1);
-  else if (fk) say((e.why === 'offside' ? 'Offside. ' : 'Foul. ') + (e.direct === false ? 'Indirect free kick' : 'Free kick') + ' to <b>' + nm + '</b>', 1);
+  else if (fk) say((e.why === 'offside' ? 'Offside. ' : (e.why === 'hand' ? 'Handball. ' : (e.why === 'dropball' ? 'Play restarts. ' : 'Foul. '))) + (e.direct === false ? 'Indirect free kick' : 'Free kick') + ' to <b>' + nm + '</b>', 1);
   if (!T.human) return;
   var sh = keyFor(e.team, 'shoot'), pa = keyFor(e.team, 'pass'), lo = keyFor(e.team, 'lob'), tail;
-  if (gk) tail = 'you are the keeper: aim with the stick · hold <b>' + sh + '</b> and let go for a long punt · <b>' + pa + '</b> rolls it short';
-  else if (fk && G.restart && G.restart.shoot) tail = 'aim and hold <b>' + sh + '</b> to shoot · <b>' + lo + '</b> chips it over the wall · <b>' + pa + '</b> passes';
-  else tail = 'aim with the stick and press <b>' + pa + '</b> (or shoot) to take it';
+  if (gk) tail = 'you are the keeper: the line turns slowly, so place it · hold <b>' + sh + '</b> and let go for a long punt · <b>' + pa + '</b> rolls it short';
+  else if (fk && G.restart && G.restart.shoot) tail = 'the line turns slowly, so place it · hold <b>' + sh + '</b> to shoot · <b>' + lo + '</b> chips it over the wall · <b>' + pa + '</b> passes';
+  else if (e.rtype === 'throw') tail = 'the line turns slowly, so place it · <b>' + pa + '</b> throws it short · hold <b>' + sh + '</b> and let go for a long throw';
+  else if (e.rtype === 'corner') tail = 'the line turns slowly, so place it · <b>' + lo + '</b> crosses it · <b>' + pa + '</b> plays it short · <b>' + sh + '</b> shoots';
+  else tail = 'the line turns slowly, so place it, then press <b>' + pa + '</b> to take it';
   say('<b>' + label.toLowerCase() + '</b>: ' + tail, 2);
 }
 function onFoul(e) {
@@ -4743,6 +5071,12 @@ function onCard(e) {
   say('<b>' + esc(p.sname) + '</b> (' + esc(T.def.name) + ') ' + (red ? (e.second ? 'is sent off for a second yellow' : 'is shown a straight red') : 'is booked'), 2);
   if (red) addShake(3);
 }
+function onHand(e) {
+  var p = e.p;
+  sfxWhistle(0.45);
+  if (e.pen) { toast('PENALTY!', 1500); say('<b>Handball</b> by ' + esc(p.sname) + ' inside the area: <b>penalty!</b>', 2); }
+  else say('<b>Handball</b> by ' + esc(p.sname) + ' (' + tname(M.G, p.team.idx) + ')' + (e.card ? ' · and he is booked' : ''), 2);
+}
 function onOffside(e) {
   var p = e.p;
   sfxWhistle(0.45);
@@ -4755,7 +5089,7 @@ function onVarOver(e) {
 }
 function onGoal(e) {
   var G = M.G, rec = e.rec, T = G.T[rec.team];
-  M.goalReal = G.realT; M.goalDir = T.dir;
+  M.goalReal = G.realT; M.goalDir = T.dir; M.goalRec = rec;
   M.defSnap = [M.maxDef[0], M.maxDef[1]];
   M.maxDef[0] = Math.max(M.maxDef[0], G.score[1] - G.score[0]);
   M.maxDef[1] = Math.max(M.maxDef[1], G.score[0] - G.score[1]);
@@ -4847,7 +5181,7 @@ function startReplay(next) {
   var frames = recSlice(M.goalReal, 5.2, 1.8);
   M.rpNext = next || null;
   if (frames.length < 24) { M.rp = { frames: frames, pos: 0 }; endReplay(); return; }
-  M.rp = { frames: frames, pos: 0, goalReal: M.goalReal, goalDir: M.goalDir };
+  M.rp = { frames: frames, pos: 0, goalReal: M.goalReal, goalDir: M.goalDir, rec: M.goalRec };
   M.state = 'replay'; M.stT = 0; M.camSnap = true;
   clearOvl(); $('toast').classList.remove('on');
   $('skipBtn').classList.remove('hidden');
@@ -4858,7 +5192,7 @@ function updateReplay(dt) {
   var cur = rp.frames[clamp(Math.floor(rp.pos), 0, n - 1)];
   var rel = cur[4] - rp.goalReal;
   var speed = rel < -1.7 ? 1.3 : (rel < 0.5 ? 0.5 : 0.95);
-  rp.pos += dt * 30 * speed;
+  rp.pos += dt * 30 * speed; rp.rate = speed;
   if (rp.pos >= n - 1) endReplay();
 }
 function endReplay() {
@@ -4987,13 +5321,38 @@ function resumeFromPause() {
   M.last = 0; clearSrc(); clearEdges();
   audCrowd(0.06, 1.2);
 }
+// where an error happened, short enough for the message box ("drawScene@arcade.html:2988:5")
+function errWhere(err) {
+  try {
+    var st = String(err && err.stack || '').split('\n').map(function (s) { return s.trim(); }).filter(Boolean);
+    return st.slice(0, 2).map(function (s) { return s.replace(/(?:https?|file):\/\/[^\s)]*\//g, ''); }).join(' ← ').slice(0, 180);
+  } catch (e) { return ''; }
+}
+// forget the old copy of the page the browser may be holding (service worker + cache) and load it again from the server;
+// with clearSettings the saved line-ups, keys and difficulty go too (records and achievements stay)
+function hardRefresh(clearSettings) {
+  var fin = false;
+  function go() { if (fin) return; fin = true; try { location.replace(location.pathname + '?fresh=' + Date.now()); } catch (e) { location.reload(); } }
+  try { if (clearSettings) { localStorage.removeItem(KEY_SET); localStorage.removeItem(KEY_CUP); } } catch (e1) {}
+  var jobs = [];
+  try { if (navigator.serviceWorker && navigator.serviceWorker.getRegistrations) jobs.push(navigator.serviceWorker.getRegistrations().then(function (rs) { return Promise.all(rs.map(function (r) { return r.unregister(); })); })); } catch (e2) {}
+  try { if (window.caches && caches.keys) jobs.push(caches.keys().then(function (ks) { return Promise.all(ks.map(function (k) { return caches.delete(k); })); })); } catch (e3) {}
+  if (!jobs.length || !window.Promise) { go(); return; }
+  Promise.all(jobs).then(go, go);
+  setTimeout(go, 2500);
+}
 function fatal(err) {
   try { console.error(err); } catch (e) {}
   if (M) { try { cancelAnimationFrame(M.raf); } catch (e2) {} }
   try {
-    showModal('<div class="mbox"><div class="h2">Something went wrong</div><div class="note" style="margin:6px 0 12px">' + esc(err && err.message ? err.message : String(err)) +
-      '</div><button class="btn" id="errBack">☰ Back to menu</button></div>');
+    var where = errWhere(err);
+    showModal('<div class="mbox"><div class="h2">Something went wrong</div><div class="note" style="margin:6px 0 8px">' + esc(err && err.message ? err.message : String(err)) + '</div>' +
+      '<div class="note" style="margin:0 0 12px;font-size:.66rem;opacity:.8;word-break:break-word">Build ' + BUILD.n + ' · ' + esc(BUILD.date) + (where ? '<br>' + esc(where) : '') +
+      (typeof BOOT_ERR !== 'undefined' && BOOT_ERR.length ? '<br>Start-up: ' + esc(BOOT_ERR.join(' · ')) : '') + '</div>' +
+      '<div class="row" style="justify-content:center"><button class="btn" id="errBack">☰ Back to menu</button><button class="btn alt" id="errReset">↻ Reset &amp; reload</button></div>' +
+      '<div class="note" style="margin-top:8px;font-size:.64rem">Reset clears saved line-ups and settings and loads a fresh copy of the page. Your records are kept.</div></div>');
     $('errBack').onclick = function () { showMenu(); };
+    $('errReset').onclick = function () { hardRefresh(true); };
   } catch (e3) {}
 }
 
@@ -5193,7 +5552,10 @@ function pensFrame(dt) {
   if (P.phase === 'intro') { if (P.pt > (P.single ? 1.2 : 2.4)) { if (P.single) pensBegin(P.e.team, P.e.taker, P.e.gk); else pensNext(); } }
   else if (P.phase === 'pick') { P.idle += dt; if (P.idle > 15) pensChoose(Math.floor(Math.random() * 3)); }
   else if (P.phase === 'anim') pensAnim();
-  else if (P.phase === 'after') { if (P.pt > (P.single ? 1.45 : 1.7)) { if (P.single) penKickDone(); else pensAdvance(); } }
+  else if (P.phase === 'after') {
+    if (P.single && P.vchk) pensVarStep(P);
+    else if (P.pt > (P.single ? 1.45 : 1.7)) { if (P.single) penKickDone(); else pensAdvance(); }
+  }
   else if (P.phase === 'end') { if (P.pt > 2.6) finishGame({ a: P.sc[0], b: P.sc[1] }); }
 }
 function pensAnim() {
@@ -5221,6 +5583,26 @@ function pensOutcome() {
   say('<b>' + esc(c.taker.sname) + '</b> (' + esc(G.T[ti].def.name) + '): ' + big.toLowerCase() + (P.single ? '' : ' · ' + P.sc[0] + '–' + P.sc[1]), 2);
   pensBoard();
   P.phase = 'after'; P.pt = 0;
+  if (P.single && res === 'saved' && !P.retaken && G.rules.vr && P.rng() < Math.min(0.9, 0.14 * varK(G))) {       // VAR checks the keeper's feet
+    P.vchk = { st: 0, t1: 0, t2: 0, cm: Math.round(9 * K3 * 100) };
+    G.ref.varChecks++; varCount(G, 'retake');
+  }
+}
+// the keeper was in front of his line when the kick was taken: the penalty is retaken
+function pensVarStep(P) {
+  var v = P.vchk, G = M.G;
+  if (v.st === 0 && P.pt > 1.2) {
+    v.st = 1; v.t1 = P.pt; clearOvl(); banner('VAR', 'Checking the goalkeeper’s feet…', '#a855f7', 0);
+    sfxWhistle(0.22); audCrowd(0.06, 1.4); say('<b>VAR</b>: checking the goalkeeper’s feet', 2);
+  } else if (v.st === 1 && P.pt > v.t1 + 2.8) {
+    v.st = 2; v.t2 = P.pt; clearOvl(); banner('RETAKE!', 'Goalkeeper off his line by ' + v.cm + ' cm', '#ffd23f', 0);
+    sfxWhistle(0.5); say('<b>VAR</b>: RETAKE · the keeper was off his line', 2);
+    G.ref.varOver++;
+  } else if (v.st === 2 && P.pt > v.t2 + 2.3) {
+    P.vchk = null; P.retaken = true; clearOvl();
+    pensBegin(P.e.team, P.e.taker, P.e.gk);
+    banner('PENALTY RETAKE', dotHTML(G.T[P.e.team].color) + esc(P.e.taker.name), '#ffd23f', 1100);
+  }
 }
 function pensAdvance() {
   var P = M.pens, G = M.G, c = P.cur;
@@ -5295,10 +5677,35 @@ function pensKey(e) {
    ARCADE CUP  -  VAR: the review screen (replay of the incident, lines, verdict)
    The engine has already decided; this plays it back and then calls varResolve().
    ====================================================================== */
+var VAR_NAMES = { offside: 'offside', buildup: 'build-up foul', penalty: 'penalty', card: 'red card', hand: 'handball', line: 'goal-line', identity: 'wrong player', dive: 'dive', inplay: 'ball in play', retake: 'retake' };
+function varBreakdown(by) {
+  var parts = [], k;
+  for (k in (by || {})) parts.push(VAR_NAMES[k] || k);
+  return parts.length ? ' (' + parts.join(', ') + ')' : '';
+}
 function varTitle(X) {
-  if (X.kind === 'goal') return X.reason === 'offside' ? 'Checking for offside' : 'Checking for a foul in the build-up';
+  if (X.kind === 'goal') {
+    if (X.reason === 'offside') return 'Checking for offside';
+    if (X.reason === 'hand') return 'Checking for handball in the build-up';
+    if (X.reason === 'line') return 'Goal-line technology';
+    if (X.reason === 'inplay') return 'Checking the ball stayed in play';
+    return 'Checking for a foul in the build-up';
+  }
+  if (X.kind === 'line') return 'Goal-line technology';
+  if (X.kind === 'hand') return X.reason === 'penalty' ? 'Checking for handball' : 'Checking the handball decision';
+  if (X.reason === 'dive') return 'Checking for simulation';
+  if (X.reason === 'identity') return 'Checking the right player was booked';
   if (X.reason === 'penalty') return 'Checking the penalty decision';
   return 'Checking the red card';
+}
+function varColor(X) {
+  var v = X.verdict;
+  if (v === 'GOAL!' || v === 'GOAL STANDS') return '#06ffa5';
+  if (v === 'NO GOAL') return '#ff4d6d';
+  if (v === 'PENALTY') return '#ffd23f';
+  if (v === 'RED CARD') return '#ff3b3b';
+  if (v === 'WRONG PLAYER') return '#19c3e6';
+  return '#ff9f43';
 }
 function startVar(e) {
   var G = M.G, X = G.varPending;
@@ -5327,13 +5734,13 @@ function varTag(on) {
   el.classList.remove('hidden');
 }
 function varVerdict() {
-  var r = M.vr, X = r.V, G = M.G;
-  var col = X.kind === 'goal' ? (X.overturn ? '#ff4d6d' : '#06ffa5') : (X.verdict === 'PENALTY' ? '#ffd23f' : (X.verdict === 'RED CARD' ? '#ff3b3b' : '#ff9f43'));
+  var r = M.vr, X = r.V, G = M.G, v = X.verdict;
   varTag(false);
-  banner(esc(X.verdict), esc(X.sub), col, 0);
+  banner(esc(v), esc(X.sub), varColor(X), 0);
   $('toast').classList.remove('on');
-  if (X.overturn && X.kind === 'goal') { sfxWhistle(0.5); audCrowd(0.02, 1.2); }
-  else { sfxGoal(); }
+  if (v === 'NO GOAL' || v === 'NO PENALTY' || v === 'NO HANDBALL') { sfxWhistle(0.5); audCrowd(0.02, 1.2); }
+  else if (v === 'GOAL!' || v === 'GOAL STANDS' || v === 'PENALTY') sfxGoal();
+  else sfxWhistle(0.4);
   r.ph = 'verdict'; r.pt = 0;
 }
 function updateVar(dt) {
@@ -5389,6 +5796,11 @@ function drawReview(c, V, G, opts, t) {
     c.strokeStyle = col; c.lineWidth = 1.4; c.stroke();
     c.fillStyle = '#ffffff'; c.fillText(txt, x, y + 0.5);
   }
+  function boxOutline(ti) {
+    var bx = ti === 0 ? 0 : PW - BOXD;
+    c.globalAlpha = 0.5 + 0.3 * Math.sin(t * 6); c.strokeStyle = '#ffd23f'; c.lineWidth = 3.5;
+    c.strokeRect(bx, BOXY0, BOXD, BOXY1 - BOXY0); c.globalAlpha = 1;
+  }
   c.save();
   if (X.kind === 'goal' && X.reason === 'offside') {
     var ai = varIdx(G, X.p), at = G.T[X.team], dir = at.dir;
@@ -5416,28 +5828,63 @@ function drawReview(c, V, G, opts, t) {
         }
       }
     }
-  } else {
-    var fi = varIdx(G, X.f || X.p), vi = varIdx(G, X.v);
-    if (r.ph !== 'verdict') {
-      ring(fi, '#ff4d6d', 21); ring(vi, '#ffd23f', 21);
-      if (ft >= 0 || r.ph === 'resume') {
-        var fq = V.pl[fi];
-        if (fq) label(fq.x, fq.y - 36, 'FOUL', '#ff4d6d', 12);
+  } else if (X.kind === 'hand' || (X.kind === 'goal' && X.reason === 'hand')) {
+    var hi = varIdx(G, X.p), hq = V.pl[hi];
+    if (r.ph !== 'verdict' && hq && !hq.off) {
+      ring(hi, '#ff4d6d', 21);
+      if (ft >= 0) {
+        c.fillStyle = '#ff4d6d'; c.beginPath(); c.arc(hq.x, hq.y, 5, 0, 6.2832); c.fill();
+        label(hq.x, hq.y - 38, 'HANDBALL', '#ff4d6d', 12);
+        if (ft > 0.9) label(hq.x, hq.y + 36, (X.truth && X.truth.deliberate) ? 'ARM REACHES FOR THE BALL' : ((X.truth && X.truth.offence) ? 'ARM AWAY FROM THE BODY' : 'ARM BY HIS SIDE'), '#ffd23f', 11);
       }
     }
-    if (X.kind === 'foul' && X.reason === 'penalty' && ft >= 0) {                  // the area, and where the contact was
-      var bt = X.f.team.idx, bx = bt === 0 ? 0 : PW - BOXD;
-      c.globalAlpha = 0.5 + 0.3 * Math.sin(t * 6); c.strokeStyle = '#ffd23f'; c.lineWidth = 3.5;
-      c.strokeRect(bx, BOXY0, BOXD, BOXY1 - BOXY0); c.globalAlpha = 1;
+    if (X.kind === 'hand' && X.box && ft >= 0) boxOutline(X.team);
+  } else if (X.kind === 'line' || (X.kind === 'goal' && X.reason === 'line')) {
+    var gxl = X.side === 0 ? 0 : PW, bo = V.ball;
+    if (r.ph === 'freeze' || r.ph === 'verdict') {
+      c.strokeStyle = '#ffffff'; c.lineWidth = 3; c.globalAlpha = 0.6 + 0.4 * Math.sin(t * 7);
+      c.beginPath(); c.moveTo(gxl, GY0 - 24); c.lineTo(gxl, GY1 + 24); c.stroke(); c.globalAlpha = 1;
+      c.strokeStyle = '#ffd23f'; c.lineWidth = 3; c.beginPath(); c.arc(bo.x, bo.y - bo.z * 0.55, 15, 0, 6.2832); c.stroke();
+      label(gxl + (X.side === 0 ? 92 : -92), PH / 2 - 62, X.kind === 'goal' ? 'OVER THE LINE · ' + X.cm + ' cm' : 'NOT OVER · ' + X.cm + ' cm SHORT', X.kind === 'goal' ? '#06ffa5' : '#ff4d6d', 13);
+    }
+  } else if (X.kind === 'goal' && X.reason === 'inplay') {
+    if (r.ph === 'freeze' || r.ph === 'verdict') {
+      c.strokeStyle = '#ffffff'; c.lineWidth = 3; c.globalAlpha = 0.6 + 0.4 * Math.sin(t * 7); c.beginPath();
+      if (X.vert) { var ly = X.y < PH / 2 ? 0 : PH; c.moveTo(X.x - 80, ly); c.lineTo(X.x + 80, ly); }
+      else { var lx3 = X.x < PW / 2 ? 0 : PW; c.moveTo(lx3, X.y - 80); c.lineTo(lx3, X.y + 80); }
+      c.stroke(); c.globalAlpha = 1;
+      c.strokeStyle = '#06ffa5'; c.lineWidth = 3; c.beginPath(); c.arc(V.ball.x, V.ball.y - V.ball.z * 0.55, 15, 0, 6.2832); c.stroke();
+      label(V.ball.x, V.ball.y - 36, 'STILL IN PLAY', '#06ffa5', 13);
+    }
+  } else {
+    var fi = varIdx(G, X.f || X.p), vi = varIdx(G, X.v), wi = varIdx(G, X.wrong);
+    if (r.ph !== 'verdict') {
+      if (X.reason === 'identity') {
+        ring(wi, '#ff9f43', 21); ring(fi, '#ff4d6d', 25); ring(vi, '#ffd23f', 21);
+        if (ft >= 0) {
+          var wq = V.pl[wi], fq2 = V.pl[fi];
+          if (wq) label(wq.x, wq.y - 38, 'BOOKED BY THE REFEREE', '#ff9f43', 11);
+          if (fq2) label(fq2.x, fq2.y + 38, ft > 0.9 ? 'REAL OFFENDER' : 'FOUL', '#ff4d6d', 12);
+        }
+      } else {
+        ring(fi, '#ff4d6d', 21); ring(vi, '#ffd23f', 21);
+        if (ft >= 0 || r.ph === 'resume') {
+          var fq = V.pl[fi];
+          if (fq) label(fq.x, fq.y - 36, X.reason === 'dive' ? 'CONTACT?' : 'FOUL', '#ff4d6d', 12);
+        }
+      }
+    }
+    if (X.kind === 'foul' && (X.reason === 'penalty' || X.reason === 'dive') && ft >= 0) {                  // the area, and where the contact was
+      boxOutline(X.f.team.idx);
       c.fillStyle = '#ffffff'; c.beginPath(); c.arc(X.x, X.y, 4, 0, 6.2832); c.fill();
-      if (ft > 0.9) label(X.x, X.y - 22, X.truth.box ? 'INSIDE THE AREA' : 'OUTSIDE THE AREA', X.truth.box ? '#ffd23f' : '#ff9f43', 12);
+      if (ft > 0.9) label(X.x, X.y - 22, X.reason === 'dive' ? 'NO CONTACT' : (X.truth.box ? 'INSIDE THE AREA' : 'OUTSIDE THE AREA'), X.reason === 'dive' ? '#ff9f43' : (X.truth.box ? '#ffd23f' : '#ff9f43'), 12);
     }
   }
   c.restore();
 }
 
 /* ======================================================================
-   ARCADE CUP  -  the 3D view (Three.js, loaded on demand from vendor/three.min.js)
+   ARCADE CUP  -  the 3D view (Three.js and the shared 3D kit nom3d.js, loaded on demand)
    Used for goal replays, VAR reviews, penalties, free kicks and goal kicks.
    It draws the same view-model the 2D renderer draws, so the game itself never changes;
    if WebGL or Three.js is not available the 2D view simply carries on.
@@ -5455,13 +5902,12 @@ function r3Supported() {
 function r3Load() {
   if (R3.ok || R3.failed || R3.loading) return;
   if (!r3Supported()) { R3.failed = true; return; }
-  if (window.THREE) { r3Init(); return; }
+  if (window.THREE && window.N3) { r3Init(); return; }
   R3.loading = true;
-  var s = document.createElement('script');
-  s.src = 'vendor/three.min.js';
-  s.onload = function () { R3.loading = false; r3Init(); };
-  s.onerror = function () { R3.loading = false; R3.failed = true; };
-  document.head.appendChild(s);
+  var fail = function () { R3.loading = false; R3.failed = true; };
+  var need = function (src, then) { var s = document.createElement('script'); s.src = src; s.onload = then; s.onerror = fail; document.head.appendChild(s); };
+  var kit = function () { if (window.N3) { R3.loading = false; r3Init(); } else need('nom3d.js', function () { R3.loading = false; r3Init(); }); };
+  if (window.THREE) kit(); else need('vendor/three.min.js', kit);
 }
 function r3Init() {
   try { r3Build(); R3.ok = true; }
@@ -5469,167 +5915,40 @@ function r3Init() {
 }
 function r3Ready() { return R3.ok && !R3.failed; }
 
-// ---- textures -------------------------------------------------------------------------------------------------------
-function r3Canvas(w, h) { var c = document.createElement('canvas'); c.width = w; c.height = h; return c; }
-function r3Tex(cv, rep) {
-  var t = new THREE.CanvasTexture(cv);
-  t.anisotropy = 4;
-  if (rep) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rep[0], rep[1]); }
-  return t;
+// ---- the ground, the players and the ball come from the shared 3D kit (nom3d.js): N3.arena, N3.player, N3.ball ------------------------------------
+// kit colours: a trim that reads on the shirt, shorts and socks that go with it
+function r3KitFor(col, gk, name) {
+  var lum = lumOf(col), st = hashStr(name || col) % 5, k = { trim: lum < 0.5 ? '#ffffff' : '#10131c', style: gk ? 0 : [0, 0, 2, 1, 3][st] };
+  k.shorts = gk ? shade(col, -0.55) : (lum > 0.62 ? '#1b2033' : (lum < 0.3 ? '#f2f4fa' : shade(col, -0.4)));
+  k.socks = gk ? shade(col, -0.35) : col;
+  return k;
 }
-function r3PitchTex() {
-  var S = 2, m = 40, cv = r3Canvas((PW + 2 * m) * S, (PH + 2 * m) * S), c = cv.getContext('2d');
-  c.setTransform(S, 0, 0, S, m * S, m * S);
-  c.fillStyle = '#196f2f'; c.fillRect(-m, -m, PW + 2 * m, PH + 2 * m);
-  var n = 14, sw = PW / n, s;
-  for (s = 0; s < n; s++) { c.fillStyle = s % 2 ? '#1d7a34' : '#25913f'; c.fillRect(s * sw, -m, sw + 0.5, PH + 2 * m); }
-  c.strokeStyle = 'rgba(255,255,255,0.92)'; c.lineWidth = 3; c.lineJoin = 'round'; c.fillStyle = 'rgba(255,255,255,0.95)';
-  c.strokeRect(0, 0, PW, PH);
-  c.beginPath(); c.moveTo(PW / 2, 0); c.lineTo(PW / 2, PH); c.stroke();
-  c.beginPath(); c.arc(PW / 2, PH / 2, 70, 0, 6.2832); c.stroke();
-  c.beginPath(); c.arc(PW / 2, PH / 2, 4, 0, 6.2832); c.fill();
-  c.strokeRect(0, BOXY0, BOXD, BOXY1 - BOXY0); c.strokeRect(PW - BOXD, BOXY0, BOXD, BOXY1 - BOXY0);
-  c.strokeRect(0, SIXY0, SIXD, SIXY1 - SIXY0); c.strokeRect(PW - SIXD, SIXY0, SIXD, SIXY1 - SIXY0);
-  [PSPOT, PW - PSPOT].forEach(function (px) { c.beginPath(); c.arc(px, PH / 2, 3.4, 0, 6.2832); c.fill(); });
-  c.beginPath(); c.arc(PSPOT, PH / 2, 62, -0.95, 0.95); c.stroke();
-  c.beginPath(); c.arc(PW - PSPOT, PH / 2, 62, Math.PI - 0.95, Math.PI + 0.95); c.stroke();
-  [[0, 0, 0, 1.5708], [PW, 0, 1.5708, 3.1416], [PW, PH, 3.1416, 4.7124], [0, PH, 4.7124, 6.2832]].forEach(function (q) { c.beginPath(); c.arc(q[0], q[1], 14, q[2], q[3]); c.stroke(); });
-  return r3Tex(cv);
-}
-function r3CrowdTex(a, b) {
-  var cv = r3Canvas(1024, 256), c = cv.getContext('2d'), rng = mulberry32(777), pal = ['#e9e9f2', '#9aa0b8', '#ffd23f', '#3a4470', '#c8ccdc', '#ff6b35'];
-  var g = c.createLinearGradient(0, 0, 0, 256); g.addColorStop(0, '#0d1222'); g.addColorStop(1, '#1b2240'); c.fillStyle = g; c.fillRect(0, 0, 1024, 256);
-  for (var y = 6; y < 252; y += 9) for (var x = 4; x < 1022; x += 8) {
-    var rv = rng(), col = rv < 0.34 ? a : (rv < 0.6 ? b : pal[(rng() * pal.length) | 0]);
-    c.globalAlpha = 0.6 + rng() * 0.4; c.fillStyle = col;
-    c.beginPath(); c.arc(x + (rng() - 0.5) * 3, y + (rng() - 0.5) * 3, 3.2 + rng(), 0, 6.283); c.fill();
-  }
-  return r3Tex(cv, [3, 1]);
-}
-function r3AdTex() {
-  var cv = r3Canvas(2048, 64), c = cv.getContext('2d'), ads = ['NAME-O-MATIC 9000', 'ARCADE CUP', 'FIVE-A-SIDE', 'GOAL!', 'REAL SQUADS'], col = ['#ff6b35', '#ffd23f', '#06ffa5', '#a855f7', '#3b82f6', '#ec4899'];
-  c.font = '800 34px Nunito, Arial, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
-  for (var i = 0; i < 8; i++) { c.fillStyle = col[i % col.length]; c.fillRect(i * 256 + 3, 3, 250, 58); c.fillStyle = '#0a0d18'; c.fillText(ads[i % ads.length], i * 256 + 128, 34); }
-  return r3Tex(cv);
-}
-function r3NetTex() {
-  var cv = r3Canvas(64, 64), c = cv.getContext('2d');
-  c.strokeStyle = 'rgba(240,244,255,0.55)'; c.lineWidth = 2; c.beginPath(); c.moveTo(0, 1); c.lineTo(64, 1); c.moveTo(1, 0); c.lineTo(1, 64); c.stroke();
-  return r3Tex(cv, [1, 1]);
-}
-function r3BallTex() {
-  var cv = r3Canvas(256, 128), c = cv.getContext('2d');
-  c.fillStyle = '#f4f5fa'; c.fillRect(0, 0, 256, 128); c.fillStyle = '#1c1c28';
-  for (var i = 0; i < 6; i++) for (var j = 0; j < 2; j++) { c.beginPath(); c.arc(21 + i * 43 + j * 21, 24 + j * 64, 12, 0, 6.2832); c.fill(); }
-  return r3Tex(cv);
-}
-function r3BlobTex() {
-  var cv = r3Canvas(64, 64), c = cv.getContext('2d'), g = c.createRadialGradient(32, 32, 2, 32, 32, 31);
-  g.addColorStop(0, 'rgba(0,0,0,0.55)'); g.addColorStop(1, 'rgba(0,0,0,0)'); c.fillStyle = g; c.fillRect(0, 0, 64, 64);
-  return new THREE.CanvasTexture(cv);
-}
-
-// ---- the stadium ----------------------------------------------------------------------------------------------------
-function r3Quad(p0, p1, p2, p3, uvr) {                                  // a flat four-corner face with its own uv repeat
-  var g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute([p0[0], p0[1], p0[2], p1[0], p1[1], p1[2], p2[0], p2[1], p2[2], p3[0], p3[1], p3[2]], 3));
-  g.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, uvr, 0, uvr, 1, 0, 1], 2));
-  g.setIndex([0, 1, 2, 0, 2, 3]); g.computeVertexNormals();
-  return g;
-}
-function r3Stadium(scene, home, away) {
-  var hl = PW / 2 * K3, hw = PH / 2 * K3;
-  var ground = new THREE.Mesh(new THREE.PlaneGeometry(400, 400), new THREE.MeshBasicMaterial({ color: 0x0b0f1c }));
-  ground.rotation.x = -Math.PI / 2; ground.position.y = -0.05; scene.add(ground);
-  var pm = new THREE.Mesh(new THREE.PlaneGeometry((PW + 80) * K3, (PH + 80) * K3), new THREE.MeshBasicMaterial({ map: r3PitchTex() }));
-  pm.rotation.x = -Math.PI / 2; scene.add(pm); R3.pitchMesh = pm;
-  var crowd = r3CrowdTex(home, away), crowdMat = new THREE.MeshBasicMaterial({ map: crowd, side: THREE.DoubleSide }), dark = new THREE.MeshBasicMaterial({ color: 0x0a0e1a, side: THREE.DoubleSide });
-  R3.crowdMat = crowdMat;
-  var y0 = 0.9, y1 = 9.5, off0 = 3.4, off1 = 12;
-  var Lx = hl + 8, Lz = hw + 8;
-  // long sides (+z and -z), then the two ends
-  [1, -1].forEach(function (s) {
-    scene.add(new THREE.Mesh(r3Quad([-Lx - off1, y0, s * (hw + off0)], [Lx + off1, y0, s * (hw + off0)], [Lx + off1, y1, s * (hw + off1)], [-Lx - off1, y1, s * (hw + off1)], 1), crowdMat));
-    scene.add(new THREE.Mesh(r3Quad([-Lx - off1, y1, s * (hw + off1)], [Lx + off1, y1, s * (hw + off1)], [Lx + off1, 0, s * (hw + off1)], [-Lx - off1, 0, s * (hw + off1)], 1), dark));
-  });
-  [1, -1].forEach(function (s) {
-    scene.add(new THREE.Mesh(r3Quad([s * (hl + off0), y0, -Lz - off1], [s * (hl + off0), y0, Lz + off1], [s * (hl + off1), y1, Lz + off1], [s * (hl + off1), y1, -Lz - off1], 1), crowdMat));
-    scene.add(new THREE.Mesh(r3Quad([s * (hl + off1), y1, -Lz - off1], [s * (hl + off1), y1, Lz + off1], [s * (hl + off1), 0, Lz + off1], [s * (hl + off1), 0, -Lz - off1], 1), dark));
-  });
-  // advertising boards
-  var adT = r3AdTex(), adM = new THREE.MeshBasicMaterial({ map: adT });
-  [1, -1].forEach(function (s) {
-    var b = new THREE.Mesh(new THREE.BoxGeometry(hl * 2 + 6, 0.9, 0.12), adM); b.position.set(0, 0.45, s * (hw + 2.2)); scene.add(b);
-    var e = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.9, hw * 2 + 4.6), adM); e.position.set(s * (hl + 3.2), 0.45, 0); scene.add(e);
-  });
-  // goals
-  var postM = new THREE.MeshLambertMaterial({ color: 0xffffff }), netM = new THREE.MeshBasicMaterial({ map: r3NetTex(), transparent: true, side: THREE.DoubleSide, depthWrite: false });
-  var gh = GOALH / 2 * K3, bar = BAR_Z * KZ, gd = GOALD * K3;
-  [1, -1].forEach(function (s) {
-    var gx = s * hl, i;
-    for (i = -1; i <= 1; i += 2) { var p = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, bar, 10), postM); p.position.set(gx, bar / 2, i * gh); scene.add(p); }
-    var cb = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.07, gh * 2, 10), postM); cb.rotation.x = Math.PI / 2; cb.position.set(gx, bar, 0); scene.add(cb);
-    function net(w, h, rx, ry, px, py, pz) {
-      var t = r3NetTex(); t.repeat.set(Math.round(w / 0.18), Math.round(h / 0.18));
-      var m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: t, transparent: true, side: THREE.DoubleSide, depthWrite: false }));
-      m.rotation.set(rx, ry, 0); m.position.set(px, py, pz); scene.add(m);
-    }
-    net(gh * 2, bar, 0, Math.PI / 2, gx + s * gd, bar / 2, 0);                         // back
-    net(gd, bar, 0, 0, gx + s * gd / 2, bar / 2, gh); net(gd, bar, 0, 0, gx + s * gd / 2, bar / 2, -gh);   // sides
-    net(gd, gh * 2, -Math.PI / 2, 0, gx + s * gd / 2, bar, 0);              // roof
-  });
-  // corner flags
-  [[1, 1], [1, -1], [-1, 1], [-1, -1]].forEach(function (q) {
-    var f = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 1.5, 6), new THREE.MeshLambertMaterial({ color: 0xffffff })); f.position.set(q[0] * hl, 0.75, q[1] * hw); scene.add(f);
-    var fl = new THREE.Mesh(new THREE.PlaneGeometry(0.4, 0.3), new THREE.MeshBasicMaterial({ color: 0xffd23f, side: THREE.DoubleSide })); fl.position.set(q[0] * hl - q[0] * 0.2, 1.35, q[1] * hw); scene.add(fl);
+function r3Dispose(obj) {                                              // free a rig's geometry and materials (the kit textures are shared and stay)
+  obj.traverse(function (m) {
+    if (m.geometry && m.geometry.dispose) m.geometry.dispose();
+    if (m.material) { var ms = m.material.length ? m.material : [m.material]; ms.forEach(function (x) { if (x && x.dispose) x.dispose(); }); }
   });
 }
 
-// ---- people and ball --------------------------------------------------------------------------------------------------
-function r3Mat(col, basic) { return new (basic ? THREE.MeshBasicMaterial : THREE.MeshLambertMaterial)({ color: new THREE.Color(col) }); }
-function r3MkPlayer(col, gk, skinC, hairC, glove) {
-  var P = { g: new THREE.Group() }, kit = r3Mat(col), dark = r3Mat(shade(col, -0.45)), skin = r3Mat(skinC), hair = r3Mat(hairC), boot = r3Mat('#0d0d14'), sock = r3Mat(shade(col, -0.1));
-  P.tilt = new THREE.Group(); P.g.add(P.tilt);
-  P.yaw = new THREE.Group(); P.tilt.add(P.yaw);
-  var torso = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.17, 0.62, 10), kit); torso.position.y = 1.27; P.yaw.add(torso); P.torso = torso;
-  var shorts = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.2, 0.26, 10), dark); shorts.position.y = 0.88; P.yaw.add(shorts);
-  var head = new THREE.Mesh(new THREE.SphereGeometry(0.125, 12, 10), skin); head.position.set(0.02, 1.71, 0); P.yaw.add(head); P.head = head;
-  var cap = new THREE.Mesh(new THREE.SphereGeometry(0.134, 12, 8, 0, 6.2832, 0, 1.32), hair); cap.position.set(-0.025, 1.722, 0); P.yaw.add(cap);
-  var nose = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.05, 0.05), r3Mat(shade(skinC, -0.18))); nose.position.set(0.14, 1.69, 0); P.yaw.add(nose);
-  function limb(sx, sz, y, upper, lower, uMat, lMat, len) {
-    var gr = new THREE.Group(); gr.position.set(sx, y, sz);
-    var a = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.06, upper, 8), uMat); a.position.y = -upper / 2; gr.add(a);
-    var b = new THREE.Mesh(new THREE.CylinderGeometry(0.058, 0.05, lower, 8), lMat); b.position.y = -upper - lower / 2; gr.add(b);
-    P.yaw.add(gr); return gr;
-  }
-  P.legL = limb(0, -0.1, 0.8, 0.4, 0.4, skin, sock); P.legR = limb(0, 0.1, 0.8, 0.4, 0.4, skin, sock);
-  [P.legL, P.legR].forEach(function (l) { var bt = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.09, 0.13), boot); bt.position.set(0.07, -0.755, 0); l.add(bt); });
-  P.armL = limb(0, -0.27, 1.5, 0.26, 0.28, kit, skin); P.armR = limb(0, 0.27, 1.5, 0.26, 0.28, kit, skin);
-  if (gk) [P.armL, P.armR].forEach(function (a) { var gl = new THREE.Mesh(new THREE.SphereGeometry(0.085, 8, 6), r3Mat(glove)); gl.position.y = -0.6; a.add(gl); });
-  P.blob = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 1.1), new THREE.MeshBasicMaterial({ map: R3.blobTex, transparent: true, depthWrite: false }));
-  P.blob.rotation.x = -Math.PI / 2; P.blob.position.y = 0.02;
-  return P;
-}
 function r3Build() {
   var cv = $('pitch3d');
   if (!cv) throw new Error('no 3D canvas');
+  if (!window.N3 || !N3.arena) throw new Error('the shared 3D kit (nom3d.js) is missing');
   R3.cvs = cv;
   cv.addEventListener('webglcontextlost', function (e) { try { e.preventDefault(); } catch (er) {} R3.failed = true; R3.ok = false; r3Show(false); }, false);
   R3.rend = new THREE.WebGLRenderer({ canvas: cv, antialias: true, alpha: false });
   R3.rend.setClearColor(0x070a14, 1);
+  R3.rend.shadowMap.enabled = true; R3.rend.shadowMap.type = THREE.PCFSoftShadowMap;
   R3.scene = new THREE.Scene();
-  R3.scene.fog = new THREE.Fog(0x070a14, 60, 150);
   R3.cam = new THREE.PerspectiveCamera(45, 1.7, 0.1, 300);
   R3.cp = new THREE.Vector3(0, 14, 24); R3.ct = new THREE.Vector3(0, 0, 0);
-  R3.blobTex = r3BlobTex();
-  R3.scene.add(new THREE.HemisphereLight(0xdfe9ff, 0x2c4a2c, 0.95));
-  var sun = new THREE.DirectionalLight(0xffffff, 0.75); sun.position.set(-12, 30, 18); R3.scene.add(sun);
-  r3Stadium(R3.scene, '#d33', '#36c');
-  var bt = r3BallTex();
-  R3.ball = new THREE.Mesh(new THREE.SphereGeometry(0.17, 16, 12), new THREE.MeshLambertMaterial({ map: bt }));
-  R3.scene.add(R3.ball);
-  R3.ballShadow = new THREE.Mesh(new THREE.PlaneGeometry(0.7, 0.7), new THREE.MeshBasicMaterial({ map: R3.blobTex, transparent: true, depthWrite: false }));
-  R3.ballShadow.rotation.x = -Math.PI / 2; R3.ballShadow.position.y = 0.02; R3.scene.add(R3.ballShadow);
+  R3.q = 0; R3.dprCap = 1.5;
+  R3.S = N3.arena(R3.scene, {                                           // the covered five-a-side ground, drawn to the game's own pitch markings
+    len: PW * K3, wid: PH * K3, goal: { w: GOALH * K3, h: BAR_Z * KZ, d: GOALD * K3 }, homeColor: '#d33', awayColor: '#36c', shadows: true, shadowSize: 2048,
+    ads: ['NAME-O-MATIC 9000', 'ARCADE CUP', 'FIVE-A-SIDE', 'GOAL!', 'PLAY ON', 'REAL SQUADS'],
+    lines: { box: [BOXD * K3, (BOXY1 - BOXY0) * K3], six: [SIXD * K3, (SIXY1 - SIXY0) * K3], circle: 70 * K3, spot: PSPOT * K3, spotR: 3.4 * K3, arc: 62 * K3, arcA: 0.95, corner: 14 * K3 }
+  });
+  R3.B = N3.ball(0.17); R3.scene.add(R3.B.group);
   // overlays: aim arrow, ring markers, review lines
   var am = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.85, depthTest: false });
   R3.aim = new THREE.Group();
@@ -5649,74 +5968,201 @@ function r3Build() {
   var edges = [[0, 0, 1, 0.12], [0, 0, 1, 0.12], [0, 0, 0.12, 1], [0, 0, 0.12, 1]];
   edges.forEach(function () { var e = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), lm(0xffd23f, 0.95)); e.rotation.x = -Math.PI / 2; e.renderOrder = 3; R3.box.add(e); });
   R3.box.visible = false; R3.box.position.y = 0.05; R3.scene.add(R3.box);
+  R3.mark = new THREE.Mesh(new THREE.SphereGeometry(0.3, 14, 10), new THREE.MeshBasicMaterial({ color: 0xff3b5c, transparent: true, opacity: 0.5, depthTest: false }));
+  R3.mark.visible = false; R3.mark.renderOrder = 6; R3.scene.add(R3.mark);
+  R3.beam = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 1, 8), new THREE.MeshBasicMaterial({ color: 0xff3b5c, transparent: true, opacity: 0.85, depthTest: false }));
+  R3.beam.visible = false; R3.beam.renderOrder = 6; R3.scene.add(R3.beam);
+  var wallM = function (c) { var w = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: 0.15, side: THREE.DoubleSide, depthWrite: false, fog: false })); w.rotation.y = Math.PI / 2; w.visible = false; w.renderOrder = 2; R3.scene.add(w); return w; };
+  R3.wall1 = wallM(0xff3b5c); R3.wall2 = wallM(0xffffff);
+  R3.mood = 0; R3.hemi0 = R3.S.hemi.intensity; R3.sun0 = R3.S.sun.intensity;
+  r3FxBuild();
   R3.pl = [];
   r3Resize(true);
+}
+// the effects: a ball trail, goal confetti, a spotlight and a name tag for the scorer
+function r3FxBuild() {
+  var glow = N3.glowTexture(), i;
+  R3.trail = []; R3.trH = [];
+  for (i = 0; i < 18; i++) {
+    var sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: glow, color: 0xcfe6ff, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, opacity: 0, fog: false }));
+    sp.visible = false; sp.renderOrder = 7; R3.scene.add(sp); R3.trail.push(sp);
+  }
+  var n = 340, pos = new Float32Array(n * 3), col = new Float32Array(n * 3), g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  var pts = new THREE.Points(g, new THREE.PointsMaterial({ size: 0.26, vertexColors: true, transparent: true, depthWrite: false, sizeAttenuation: true }));
+  pts.frustumCulled = false; pts.visible = false; pts.renderOrder = 6; R3.scene.add(pts);
+  R3.conf = { n: n, pos: pos, col: col, vel: new Float32Array(n * 3), life: new Float32Array(n), ph: new Float32Array(n), pts: pts, on: false, t: 0 };
+  var cone = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 1.7, 12, 24, 1, true), new THREE.MeshBasicMaterial({ color: 0xfff0b8, transparent: true, opacity: 0.07, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false }));
+  cone.position.y = 6;
+  var pool = new THREE.Mesh(new THREE.CircleGeometry(1.7, 28), new THREE.MeshBasicMaterial({ color: 0xfff0b8, transparent: true, opacity: 0.16, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
+  pool.rotation.x = -Math.PI / 2; pool.position.y = 0.04;
+  R3.spot = new THREE.Group(); R3.spot.add(cone); R3.spot.add(pool); R3.spot.visible = false; R3.scene.add(R3.spot);
+  R3.tagC = document.createElement('canvas'); R3.tagC.width = 512; R3.tagC.height = 96;
+  R3.tagTex = new THREE.CanvasTexture(R3.tagC);
+  var tg = new THREE.Sprite(new THREE.SpriteMaterial({ map: R3.tagTex, transparent: true, depthTest: false, fog: false }));
+  tg.scale.set(2.5, 0.47, 1); tg.visible = false; tg.renderOrder = 8; R3.scene.add(tg); R3.tag = tg; R3.tagKey = '';
+}
+function r3Tag(txt, col) {                                              // a small broadcast-style name plate on a canvas texture
+  var key = txt + '|' + col;
+  if (key === R3.tagKey) return;
+  R3.tagKey = key;
+  var c = R3.tagC.getContext('2d'), w = 512, h = 96, r = 18;
+  c.clearRect(0, 0, w, h);
+  c.fillStyle = 'rgba(8,12,26,0.86)';
+  c.beginPath(); c.moveTo(r, 4); c.lineTo(w - r, 4); c.quadraticCurveTo(w - 4, 4, w - 4, r); c.lineTo(w - 4, h - r); c.quadraticCurveTo(w - 4, h - 4, w - r, h - 4); c.lineTo(r, h - 4); c.quadraticCurveTo(4, h - 4, 4, h - r); c.lineTo(4, r); c.quadraticCurveTo(4, 4, r, 4); c.closePath(); c.fill();
+  c.fillStyle = col || '#ffd23f'; c.fillRect(4, 22, 12, h - 44);
+  c.font = '800 44px Nunito, Arial, sans-serif'; c.fillStyle = '#ffffff'; c.textAlign = 'center'; c.textBaseline = 'middle';
+  c.fillText(txt, w / 2 + 6, h / 2 + 2, w - 64);
+  R3.tagTex.needsUpdate = true;
 }
 function r3Kits(V) {
   var key = V.T[0].color + V.T[1].color + V.T[0].gkColor + V.T[1].gkColor + V.pl.length;
   if (key === R3.kitKey) return;
   R3.kitKey = key;
-  R3.pl.forEach(function (P) { R3.scene.remove(P.g); R3.scene.remove(P.blob); });
+  R3.pl.forEach(function (P) { R3.scene.remove(P.root); r3Dispose(P.root); });
   R3.pl = [];
-  var hex = function (c) { return c; };
   V.pl.forEach(function (v) {
-    var T = V.T[v.team], col = v.isGK ? T.gkColor : T.color, h = hashStr(v.name + v.num);
-    var P = r3MkPlayer(hex(col), v.isGK, SKIN[h % SKIN.length], HAIR[(h >> 3) % HAIR.length], '#ffffff');
-    R3.scene.add(P.g); R3.scene.add(P.blob); R3.pl.push(P);
+    var T = V.T[v.team], col = v.isGK ? T.gkColor : T.color, k = r3KitFor(col, v.isGK, (T.def && T.def.name) || col);
+    var P = N3.player({ kit: col, trim: k.trim, shorts: k.shorts, socks: k.socks, kitStyle: k.style, number: v.num, name: String(v.name || v.num), gk: !!v.isGK, height: 1 });
+    P.aT = { kick: -1, kickF: false, dive: -1, slide: -1, fall: -1 };
+    P.kickFoot = (hashStr(String(v.name) + v.num) & 1) ? 1 : -1;
+    R3.scene.add(P.root); R3.pl.push(P);
   });
-  if (R3.crowdMat) { R3.crowdMat.map = r3CrowdTex(V.T[0].color, V.T[1].color); R3.crowdMat.needsUpdate = true; }
+  if (R3.S) R3.S.setTeams(V.T[0].color, V.T[1].color);
 }
 function r3Resize(force) {
   if (!R3.rend) return;
   var w = R.w || 960, h = R.h || 560;
-  if (!force && w === R3.w && h === R3.h) return;
-  R3.w = w; R3.h = h;
-  R3.rend.setPixelRatio(Math.min(R.dpr || 1, 1.5));
+  if (!force && w === R3.w && h === R3.h && R3.dprUsed === R3.dprCap) return;
+  R3.w = w; R3.h = h; R3.dprUsed = R3.dprCap;
+  R3.rend.setPixelRatio(Math.min(R.dpr || 1, R3.dprCap || 1.5));
   R3.rend.setSize(w, h, false);
   R3.cam.aspect = w / h; R3.cam.updateProjectionMatrix();
 }
-
-// ---- posing the actors each frame --------------------------------------------------------------------------------
-var Q3 = null;
-function r3Pose(P, v, t) {
-  var x = X3(v.x), z = Z3(v.y), speed = v.speed != null ? v.speed : hyp(v.vx || 0, v.vy || 0), sp = Math.min(1, speed / 210);
-  var swing = Math.sin(v.run * 1.2566) * 0.95 * sp, lean = 0, bob = Math.abs(Math.sin(v.run * 1.2566)) * 0.05 * sp, yaw = -v.face, arm = 0, jump = 0;
-  P.g.position.set(x, 0, z);
-  P.blob.position.x = x; P.blob.position.z = z; P.blob.visible = true; P.blob.scale.set(1, 1, 1);
-  P.tilt.quaternion.set(0, 0, 0, 1); P.tilt.position.set(0, 0, 0);
-  P.legL.rotation.z = swing; P.legR.rotation.z = -swing; P.armL.rotation.z = -swing * 0.8; P.armR.rotation.z = swing * 0.8; P.armL.rotation.x = P.armR.rotation.x = 0;
-  P.torso.rotation.z = -0.16 * sp * (v.sprinting ? 1.4 : 1);
-  if (v.kickAnim > 0) { P.legR.rotation.z = 1.35; P.legL.rotation.z = -0.4; P.armL.rotation.z = 0.6; P.armR.rotation.z = -0.5; }
-  if (v.celeb > 0) { jump = Math.abs(Math.sin(t * 9 + v.num)) * 0.22; P.armL.rotation.z = P.armR.rotation.z = -2.7; P.armL.rotation.x = 0.25; P.armR.rotation.x = -0.25; }
-  var tx = 0, tz = 0, ang = 0;
-  if (v.tackleT > 0) {                                           // slide tackle: feet first, body leaning back along the slide
-    yaw = -(v.tkAng || v.face); tx = Math.cos(v.tkAng || 0); tz = Math.sin(v.tkAng || 0);
-    ang = -1.25; P.legL.rotation.z = 1.5; P.legR.rotation.z = 1.2; P.armL.rotation.z = -1.0; P.armR.rotation.z = -1.0; P.g.position.y = 0.1;
-    P.blob.scale.set(1.5, 1.5, 1.5);
-  } else if (v.diveT > 0) {                                      // keeper dive: fully stretched sideways with gloves up
-    var dd = v.diveDir >= 0 ? 1 : -1; tx = 0; tz = dd; ang = 1.25;
-    P.armL.rotation.z = P.armR.rotation.z = -3.0; P.legL.rotation.z = 0.25; P.legR.rotation.z = -0.25; P.g.position.y = 0.55;
-    P.blob.scale.set(1.5, 1.5, 1.5);
-  } else if (v.stunT > 0) {                                      // knocked over
-    tx = Math.cos(v.face); tz = Math.sin(v.face); ang = -1.4; P.g.position.y = 0.05; P.legL.rotation.z = 0.4; P.legR.rotation.z = 0.2;
+// ---- posing the actors each frame: the game's view-model drives the shared jointed rigs (nom3d.js) -------------------------------------
+// The game only gives flags (kicking, diving, sliding, knocked over, celebrating), so each rig keeps small timers of its own and plays the full movement out.
+function r3Pose(P, v, dt, t, rate) {
+  var A = P.aT, spd = (v.speed != null ? v.speed : hyp(v.vx || 0, v.vy || 0)) * K3 * rate;
+  var kk = v.kickAnim > 0, dv = v.diveT > 0, sl = v.tackleT > 0 && !dv, st = v.stunT > 0 && !dv && !sl;
+  N3.setPos(P, X3(v.x), Z3(v.y));
+  P.face = -(sl ? (v.tkAng || v.face) : v.face);
+  P.speed = (dv || sl || st) ? 0 : spd;
+  P.cel = v.celeb > 0 && !dv && !sl && !st;
+  if (kk && !A.kickF) A.kick = 0.47;                                   // the strike starts on the game's flag, then plays out in full
+  A.kickF = kk;
+  if (A.kick >= 0) { A.kick += dt * 2.3; if (A.kick >= 1) A.kick = -1; }
+  P.kickT = A.kick;
+  if (dv) { P.diveSide = (v.diveDir >= 0 ? 1 : -1) * (Math.cos(P.yaw.rotation.y) >= 0 ? 1 : -1); A.dive = A.dive < 0 ? 0 : Math.min(1.5, A.dive + dt * 3.0); } else A.dive = -1;
+  P.diveT = A.dive;
+  if (sl) { if (A.slide < 0) { A.slide = 0; P.yaw.rotation.y = P.face; } else A.slide = Math.min(0.99, A.slide + dt * 3.4); } else A.slide = -1;
+  P.slideT = A.slide;
+  if (st) { if (A.fall < 0) { A.fall = 0; P.fallSign = (hashStr(String(v.name) + Math.floor(t * 3)) & 1) ? 1 : -1; } else A.fall = Math.min(2, A.fall + dt); }
+  else if (A.fall >= 0) { A.fall = Math.min(A.fall, 0.45) - dt * 1.3; if (A.fall <= 0) A.fall = -1; }          // getting back up
+  P.fallT = A.fall;
+  N3.pose(P, dt);
+  if (!dv && !sl && !st && R3.B) {                                     // heads turn to follow the ball
+    var bp = R3.B.mesh.position, w = Math.atan2(-(bp.z - P.root.position.z), bp.x - P.root.position.x), d = N3.angDiff(P.yaw.rotation.y, w);
+    P.head.rotation.y = N3.clamp(d, -1.1, 1.1) * 0.6;
   }
-  if (ang) {                                                      // tilt towards (tx,tz): axis = up x dir
-    if (!Q3) Q3 = new THREE.Quaternion();
-    var ax = new THREE.Vector3(tz, 0, -tx).normalize();
-    Q3.setFromAxisAngle(ax, ang); P.tilt.quaternion.copy(Q3);
-  }
-  P.yaw.rotation.y = yaw; P.yaw.position.y = bob + jump;
 }
-function r3Ball(B, dt) {
-  var x = X3(B.x), z = Z3(B.y), y = 0.17 + Math.max(0, B.z) * KZ;
-  if (R3.lastBall && dt > 0) {
-    var dx = x - R3.lastBall.x, dz = z - R3.lastBall.z, d = Math.sqrt(dx * dx + dz * dz);
-    if (d > 0.0005 && d < 3) { var ax = new THREE.Vector3(dz, 0, -dx).normalize(); if (!Q3) Q3 = new THREE.Quaternion(); Q3.setFromAxisAngle(ax, d / 0.17); R3.ball.quaternion.premultiply(Q3); }
+function r3Ball(B, dt, rate) {
+  var x = X3(B.x), z = Z3(B.y), y = 0.17 + Math.max(0, B.z) * KZ, h = R3.trH, i, last = h[0];
+  N3.ballAt(R3.B, x, y, z, true);
+  var d = last ? Math.sqrt((x - last.x) * (x - last.x) + (y - last.y) * (y - last.y) + (z - last.z) * (z - last.z)) : 0;
+  if (d > 3.5) { h.length = 0; d = 0; }                                // a cut: start the trail afresh
+  var sp = dt > 0 ? d / Math.max(dt, 0.004) / Math.max(0.3, rate || 1) : 0;
+  h.unshift({ x: x, y: y, z: z }); if (h.length > 18) h.pop();
+  var k = N3.clamp((sp - 8) / 14, 0, 1);
+  R3.trK = R3.trK == null ? k : R3.trK + (k - R3.trK) * 0.35;
+  for (i = 0; i < 18; i++) {                                           // a fading comet tail while the ball is hit hard
+    var s = R3.trail[i], hp = h[i];
+    if (!hp || R3.trK < 0.03 || R3.noTrail) { s.visible = false; continue; }
+    var f = 1 - i / 18, sc = (0.45 + 0.35 * R3.trK) * (0.25 + 0.75 * f);
+    s.visible = true; s.position.set(hp.x, hp.y, hp.z); s.material.opacity = 0.62 * R3.trK * f * f; s.scale.set(sc, sc, 1);
   }
-  R3.lastBall = { x: x, z: z };
-  R3.ball.position.set(x, y, z);
-  var s = 1 / (1 + Math.max(0, B.z) * KZ * 0.35);
-  R3.ballShadow.position.set(x + Math.max(0, B.z) * KZ * 0.12, 0.025, z + Math.max(0, B.z) * KZ * 0.06); R3.ballShadow.scale.set(s, s, s);
+}
+
+// ---- effects: goal confetti, the scorer's spotlight and name plate, camera shake -----------------------------------------------------------------
+function r3ConfettiStart(c1, c2, cx, sx, hLow, hSpan) {
+  var C = R3.conf, i, hl = PW / 2 * K3, hw = PH / 2 * K3, mx = cx || 0, wx = sx != null ? sx : hl + 1, cols = [new THREE.Color(c1), new THREE.Color(c2), new THREE.Color('#ffd23f'), new THREE.Color('#ffffff'), new THREE.Color('#06ffa5')];
+  for (i = 0; i < C.n; i++) {
+    var c = cols[i % cols.length], o = i * 3;
+    C.pos[o] = mx + (Math.random() * 2 - 1) * wx; C.pos[o + 1] = (hLow != null ? hLow : 6) + Math.random() * (hSpan != null ? hSpan : 9); C.pos[o + 2] = (Math.random() * 2 - 1) * (hw + 1);
+    C.vel[o] = (Math.random() - 0.5) * 2.4; C.vel[o + 1] = -(1.2 + Math.random() * 2.2); C.vel[o + 2] = (Math.random() - 0.5) * 2.4;
+    C.col[o] = c.r; C.col[o + 1] = c.g; C.col[o + 2] = c.b; C.life[i] = 4 + Math.random() * 2; C.ph[i] = Math.random() * 6.28;
+  }
+  C.on = true; C.t = 0; C.pts.visible = true; C.pts.geometry.attributes.color.needsUpdate = true; C.pts.geometry.attributes.position.needsUpdate = true;
+}
+function r3ConfettiStep(dt) {
+  var C = R3.conf, i, alive = 0;
+  if (!C.on) return;
+  C.t += dt;
+  for (i = 0; i < C.n; i++) {
+    var o = i * 3;
+    if (C.life[i] <= 0) continue;
+    C.life[i] -= dt;
+    if (C.pos[o + 1] > 0.04) {
+      C.pos[o] += (C.vel[o] + Math.sin(C.t * 3.1 + C.ph[i]) * 0.9) * dt; C.pos[o + 1] += C.vel[o + 1] * dt; C.pos[o + 2] += (C.vel[o + 2] + Math.cos(C.t * 2.7 + C.ph[i]) * 0.9) * dt;
+      if (C.pos[o + 1] < 0.04) C.pos[o + 1] = 0.04;
+    }
+    if (C.life[i] <= 0) C.pos[o + 1] = -50; else alive++;
+  }
+  C.pts.geometry.attributes.position.needsUpdate = true;
+  if (!alive) { C.on = false; C.pts.visible = false; }
+}
+function r3GoalFx(V, o) {                                              // the ball has crossed the line
+  var g = o.goalDir ? R3.S.goals[o.goalDir] : null;
+  if (g) N3.netHit(g, 18);
+  R3.S.cheer(1);
+  R3.shk = 1;
+  r3ConfettiStart(V.T[0].color, V.T[1].color);
+}
+function r3Spot(v, col, label, t) {
+  if (!v) { R3.spot.visible = false; R3.tag.visible = false; return; }
+  R3.spot.visible = true; R3.spot.position.set(X3(v.x), 0, Z3(v.y)); R3.spot.children[0].material.color.setHex(0xfff0b8); R3.spot.children[1].material.color.setHex(0xfff0b8);
+  R3.spot.children[0].material.opacity = 0.065 + 0.02 * Math.sin(t * 5);
+  R3.tag.visible = !!label;
+  if (label) { r3Tag(label, col); R3.tag.position.set(X3(v.x), 2.45, Z3(v.y)); }
+}
+function r3Fx(V, G, mode, dt, o) {
+  if (mode === 'replay' && o.rel != null) {
+    if (R3.lastRel != null && R3.lastRel < 0 && o.rel >= 0) r3GoalFx(V, o);
+    R3.lastRel = o.rel;
+    if (o.scorerV && o.rel > -0.3) r3Spot(o.scorerV, V.T[o.scorerV.team].color, o.scorerTag, o.t || 0); else r3Spot(null);
+  } else { R3.lastRel = null; r3Spot(null); }
+  if (mode === 'pens' && M.pens) {
+    var Pn = M.pens, pc = Pn.cur, hl3 = PW / 2 * K3;
+    if (pc && pc.done && !pc.fx3) {                                          // the kick has been decided
+      pc.fx3 = true;
+      if (pc.res === 'goal') { N3.netHit(R3.S.goals[1], 16); R3.S.cheer(0.9); R3.shk = 0.7; r3ConfettiStart(V.T[pc.ti].color, '#ffffff', hl3 - 6, 8, 2.2, 5.5); }
+      else { R3.shk = 0.5; R3.S.cheer(pc.res === 'saved' ? 0.3 : 0.15); }
+    }
+    if (Pn.phase === 'end' && !Pn.fx3) { Pn.fx3 = true; var wn = Pn.sc[0] > Pn.sc[1] ? 0 : 1; R3.S.cheer(1); r3ConfettiStart(V.T[wn].color, '#ffd23f', hl3 - 6, 8, 2.2, 7); }
+  }
+  r3ConfettiStep(dt);
+  R3.shk = Math.max(0, (R3.shk || 0) - dt * 2.4);
+}
+function r3ResetFx() {                                                 // a new kind of shot: forget the trail, the effects and any half-played movements
+  var i;
+  R3.trH.length = 0; R3.trK = 0; R3.lastRel = null; R3.shk = 0;
+  for (i = 0; i < R3.trail.length; i++) R3.trail[i].visible = false;
+  R3.conf.on = false; R3.conf.pts.visible = false;
+  R3.spot.visible = false; R3.tag.visible = false;
+  R3.pl.forEach(function (P) { P.aT = { kick: -1, kickF: false, dive: -1, slide: -1, fall: -1 }; });
+  if (R3.B) R3.B.last = null;
+}
+// a slow device first loses the shadows, then the sharpness and the trail, and only then drops back to the flat 2D view
+function r3Quality(q) {
+  R3.q = q;
+  if (R3.S && R3.S.sun) R3.S.sun.castShadow = q < 1;
+  R3.dprCap = q >= 2 ? 1 : 1.5; R3.noTrail = q >= 2;
+}
+function r3Perf(dt) {
+  if (R3.noAuto) return;
+  R3.pfN = (R3.pfN || 0) + 1; R3.pfT = (R3.pfT || 0) + Math.min(dt, 0.2);
+  if (R3.pfN < 45) return;
+  var avg = R3.pfT / R3.pfN; R3.pfN = 0; R3.pfT = 0;
+  if (avg > 0.036 && R3.q < 2) r3Quality(R3.q + 1);
 }
 
 // ---- cameras -------------------------------------------------------------------------------------------------------------------
@@ -5724,6 +6170,12 @@ function r3Ball(B, dt) {
 function r3Shot(mode, V, G, o) {
   var B = V.ball, bx = X3(B.x), bz = Z3(B.y), hl = PW / 2 * K3, narrow = R3.w / R3.h < 1.35, s, sp = o.sp;
   if (mode === 'replay') {
+    if (o.rel != null && o.goalDir && o.rel > 0.35 && o.scorerV) {                                     // the celebration: a slow orbit round the scorer
+      var sv = o.scorerV, scx = X3(sv.x), scz = Z3(sv.y), hw3 = PH / 2 * K3, an = sv.face + 0.5 + 0.38 * (o.rel - 0.35), ox = Math.cos(an) * 5.2, oz = Math.sin(an) * 5.2;
+      if (Math.abs(scz + oz) > hw3 + 1.6) oz = -oz;
+      if (Math.abs(scx + ox) > hl + 3.2) ox = -ox;
+      return { p: [scx + ox, 1.75, scz + oz], t: [scx, 1.25, scz], fov: narrow ? 52 : 38, k: 5, cut: 'scorer' };
+    }
     if (o.rel != null && o.rel > -0.8 && o.goalDir) {                 // the last moments: the camera behind the net, the ball coming at you
       s = o.goalDir;
       if (R3.cut !== 'goal') R3.gside = bz > 0 ? -1 : 1;              // the camera stands behind the line, to the side the ball is not on, so the net is not in the lens
@@ -5732,6 +6184,25 @@ function r3Shot(mode, V, G, o) {
     return { p: [clamp(bx * 0.85, -14, 14), 12.5, 20.5], t: [clamp(bx * 0.92, -18, 18), 0, bz * 0.4 - 0.5], fov: narrow ? 56 : 44, k: 3.4, cut: 'wide' };
   }
   if (mode === 'var') {
+    var rv = o.review, XV = rv && rv.V, near = rv && (rv.ph === 'freeze' || rv.ph === 'verdict');
+    if (XV && near) {
+      if (XV.kind === 'line' || (XV.kind === 'goal' && XV.reason === 'line')) {          // straight down on the goal line
+        var gs2 = XV.side === 0 ? -1 : 1;
+        return { p: [gs2 * hl, 4.6, 0.02], t: [gs2 * hl, 0, 0.02], fov: narrow ? 36 : 30, k: 2.4, cut: 'var' };
+      }
+      if (XV.kind === 'goal' && XV.reason === 'inplay') {
+        return { p: [X3(XV.x), 5.6, Z3(XV.y) + 0.02], t: [X3(XV.x), 0, Z3(XV.y)], fov: narrow ? 40 : 34, k: 2.4, cut: 'var' };
+      }
+      if (XV.kind === 'goal' && XV.reason === 'offside' && R3.offLX != null) {          // square on to the line, so the gap between the two lines is plain to see
+        var omx = (R3.offLX + R3.offAX) / 2, osg = (XV.p && XV.p.y < PH / 2) ? -1 : 1;
+        return { p: [omx + 1.4 * Math.sin(rv.pt * 0.5), 6.6, osg * 18.5], t: [omx, 0.9, osg * 2.5], fov: narrow ? 50 : 36, k: 2.4, cut: 'var' };
+      }
+      if (XV.x != null && XV.kind !== 'goal' || (XV.kind === 'goal' && XV.reason === 'hand')) {   // a close look at the incident, from the side the pitch is on
+        var ix = X3(XV.x), iz = Z3(XV.y), sg = iz >= 0 ? 1 : -1;
+        var dol = Math.min(rv.pt, 5);                                                      // a slow dolly while the picture is frozen
+        return { p: [ix + 2.8 + 2.6 * Math.sin(dol * 0.6), 3.9, iz - sg * (6.4 + 0.5 * Math.cos(dol * 0.6))], t: [ix, 1.1, iz], fov: narrow ? 46 : 38, k: 2.6, cut: 'var' };
+      }
+    }
     return { p: [clamp(bx, -17, 17), 21, 15], t: [clamp(bx, -19, 19), 0, 0.5], fov: narrow ? 58 : 48, k: 3, cut: 'var' };
   }
   if (mode === 'pens') {
@@ -5759,7 +6230,7 @@ function r3Camera(mode, V, G, dt, o) {
   R3.ct.x += (t[0] - R3.ct.x) * k; R3.ct.y += (t[1] - R3.ct.y) * k; R3.ct.z += (t[2] - R3.ct.z) * k;
   R3.fov += (sh.fov - R3.fov) * (snap ? 1 : 1 - Math.exp(-4 * dt));
   C.fov = R3.fov; C.updateProjectionMatrix();
-  var shk = (R.cam && R.cam.shake) ? R.cam.shake * 0.012 : 0;
+  var shk = ((R.cam && R.cam.shake) ? R.cam.shake * 0.012 : 0) + (R3.shk || 0) * 0.16;
   C.position.set(R3.cp.x + (shk ? (Math.random() - 0.5) * shk : 0), R3.cp.y, R3.cp.z + (shk ? (Math.random() - 0.5) * shk : 0));
   C.lookAt(R3.ct);
   R3.mode = mode; R3.cut = sh.cut;
@@ -5774,9 +6245,13 @@ function r3Overlays(V, G, mode, o, t) {
   var i, ri = 0;
   R3.rings.forEach(function (r) { r.visible = false; });
   R3.aim.visible = false; R3.tgt.visible = false;
-  [R3.lnRed, R3.lnWhite, R3.shade].forEach(function (m) { m.visible = false; }); R3.box.visible = false;
+  [R3.lnRed, R3.lnWhite, R3.shade, R3.wall1, R3.wall2].forEach(function (m) { m.visible = false; }); R3.box.visible = false;
   var lbl = $('varLbl'); if (lbl) lbl.classList.add('hidden');
+  var lbl2 = $('varLbl2'); if (lbl2) lbl2.classList.add('hidden');
+  R3.mark.visible = false; R3.beam.visible = false;
+  if (!o.review) R3.offLX = null;
   if (o.review) { r3Review(V, G, o, t); return; }
+  if (mode === 'pens' && M.pens && M.pens.vchk && M.pens.vchk.st >= 1) { r3PenVar(V); return; }
   if (mode === 'pens') return;
   for (i = 0; i < V.pl.length && ri < 2; i++) {                    // who you are playing
     var p = V.pl[i];
@@ -5785,7 +6260,7 @@ function r3Overlays(V, G, mode, o, t) {
     r3Ring(ri++, X3(p.x), Z3(p.y), isP2 ? 0x19c3e6 : 0xffd23f, 1 + 0.06 * Math.sin(t * 6));
     var A = o.aim && o.aim[p.team];
     if (A && p.hasBall) {
-      var len = (70 + 80 * p.charge) * K3 + 0.6, a = A.ang;
+      var len = (A.len != null ? A.len : 70 + 80 * p.charge) * K3 + 0.6, a = A.ang;
       R3.aim.visible = true; R3.aim.position.set(X3(p.x), 0.07, Z3(p.y));
       R3.aim.rotation.y = -a; R3.aimShaft.scale.x = Math.max(0.5, len - 0.7); R3.aimShaft.position.x = R3.aimShaft.scale.x / 2 + 0.55; R3.aimHead.position.x = R3.aimShaft.scale.x + 0.85;
       if (A.target) { var m = V.pl[G.all.indexOf(A.target)]; if (m) { R3.tgt.visible = true; R3.tgt.position.set(X3(m.x), 0.07, Z3(m.y)); } }
@@ -5796,19 +6271,45 @@ function r3Flat(m, x0, z0, x1, z1, y) {                              // a flat s
   var w = Math.abs(x1 - x0) || 0.12, d = Math.abs(z1 - z0) || 0.12;
   m.scale.set(w, d, 1); m.position.set((x0 + x1) / 2, y || 0.05, (z0 + z1) / 2); m.visible = true;
 }
+function r3Wall(w, x, z0, z1, h, op) {                                // a wall of light standing on the pitch across the width
+  w.scale.set(Math.abs(z1 - z0) || 0.1, h, 1); w.position.set(x, h / 2, (z0 + z1) / 2); w.material.opacity = op; w.visible = true;
+}
 function r3Project(x, y, z) {
   var v = new THREE.Vector3(x, y, z).project(R3.cam);
   return { x: (v.x * 0.5 + 0.5) * R3.w, y: (-v.y * 0.5 + 0.5) * R3.h, vis: v.z < 1 };
 }
-function r3Label(txt, x, y, z, col) {
-  var lbl = $('varLbl'); if (!lbl) return;
+function r3Label(txt, x, y, z, col, which) {
+  var lbl = $(which ? 'varLbl2' : 'varLbl'); if (!lbl) return;
   var s = r3Project(x, y, z);
   if (!s.vis) { lbl.classList.add('hidden'); return; }
   lbl.textContent = txt; lbl.style.borderColor = col; lbl.style.left = clamp(s.x, 70, R3.w - 70) + 'px'; lbl.style.top = clamp(s.y, 40, R3.h - 40) + 'px'; lbl.classList.remove('hidden');
 }
+function r3BoxOutline(ti) {
+  var bx0 = ti === 0 ? 0 : PW - BOXD, bx1 = ti === 0 ? BOXD : PW;
+  var ex0 = X3(bx0), ex1 = X3(bx1), z0 = Z3(BOXY0), z1 = Z3(BOXY1), g = R3.box.children;
+  R3.box.visible = true;
+  g[0].scale.set(ex1 - ex0, 0.14, 1); g[0].position.set((ex0 + ex1) / 2, 0, z0); g[1].scale.set(ex1 - ex0, 0.14, 1); g[1].position.set((ex0 + ex1) / 2, 0, z1);
+  g[2].scale.set(0.14, z1 - z0, 1); g[2].position.set(ex0, 0, (z0 + z1) / 2); g[3].scale.set(0.14, z1 - z0, 1); g[3].position.set(ex1, 0, (z0 + z1) / 2);
+  g.forEach(function (e) { e.rotation.z = 0; });                       // the planes lie flat: x scale = length along x, y scale = length along z
+}
+// the goal-line view puts the ball exactly where the technology says it was
+function r3ReviewBall(V, r) {
+  var X = r.V;
+  if (r.ph !== 'freeze' && r.ph !== 'verdict') return;
+  if (X.kind === 'line' || (X.kind === 'goal' && X.reason === 'line')) {
+    var over = X.kind === 'goal', cmv = (X.cm || 5) / 100, rad = 0.17, beyond = over ? rad + cmv : rad - cmv;
+    V.ball.x = X.side === 0 ? -beyond / K3 : PW + beyond / K3; V.ball.y = PH / 2 + 8; V.ball.z = 0; V.ball.roll = 0;
+  }
+}
 function r3Review(V, G, o, t) {
-  var r = o.review, X = r.V, ft = r.ph === 'freeze' ? r.pt : -1, hw = PH / 2 * K3, i, q;
+  var r = o.review, X = r.V, ft = r.ph === 'freeze' ? r.pt : -1, hw = PH / 2 * K3, hl = PW / 2 * K3, i, q;
   function idx(p) { return p ? G.all.indexOf(p) : -1; }
+  function pul() { return 1.3 + 0.08 * Math.sin(t * 9); }
+  var isLine = X.kind === 'line' || (X.kind === 'goal' && X.reason === 'line');
+  if (r.ph !== 'intro') {                                                 // the arena dims and a light picks out the incident
+    var sp0 = isLine ? { x: (X.side === 0 ? -1 : 1) * hl, z: Z3(PH / 2 + 8) } : { x: X3(X.x != null ? X.x : PW / 2), z: Z3(X.y != null ? X.y : PH / 2) };
+    R3.spot.visible = true; R3.spot.position.set(sp0.x, 0, sp0.z); R3.spot.children[0].material.color.setHex(0xc9a2ff); R3.spot.children[1].material.color.setHex(0xc9a2ff); R3.spot.children[0].material.opacity = 0.06 + 0.02 * Math.sin(t * 4);
+  }
   if (X.kind === 'goal' && X.reason === 'offside') {
     var ai = idx(X.p), dir = G.T[X.team].dir;
     if (r.ph === 'play' || r.ph === 'freeze') { q = V.pl[ai]; if (q) r3Ring(0, X3(q.x), Z3(q.y), 0xffd23f, 1.3 + 0.08 * Math.sin(t * 9)); }
@@ -5823,29 +6324,75 @@ function r3Review(V, G, o, t) {
       if (ref && att) {
         var lx = X3(ref.x), ax = X3(att.x);
         R3.shade.material.opacity = 0.22 * clamp(ft / 0.7, 0, 1); r3Flat(R3.shade, lx, -hw, ax, hw, 0.04);
+        R3.offLX = lx; R3.offAX = ax;
+        r3Wall(R3.wall1, lx, -hw, hw, 2.6, 0.17 * clamp(ft / 0.7, 0, 1)); r3Wall(R3.wall2, ax, -hw, hw, 2.6, 0.11 * clamp(ft / 0.7, 0, 1));
         r3Flat(R3.lnRed, lx - 0.06, -hw, lx + 0.06, hw, 0.06); r3Flat(R3.lnWhite, ax - 0.05, -hw, ax + 0.05, hw, 0.07);
         r3Ring(1, lx, Z3(ref.y), 0x19c3e6, 1.3);
         if (ft > 0.9) r3Label('OFFSIDE · ' + (X.margin != null ? X.margin * 0.0469 : Math.abs(ax - lx)).toFixed(2) + ' m', (lx + ax) / 2, 0.3, 0, '#ff3b5c');
       }
     }
+  } else if (isLine) {                                              // goal-line technology: the camera looks straight down on the line
+    if (r.ph === 'freeze' || r.ph === 'verdict') {
+      var gs = X.side === 0 ? -1 : 1, gx = gs * hl, gh = GOALH / 2 * K3, gl = X.kind === 'goal';
+      r3Flat(R3.lnWhite, gx - 0.03, -gh, gx + 0.03, gh, 0.07);
+      r3Wall(R3.wall2, gx, -gh, gh, BAR_Z * KZ, gl ? 0.16 : 0.1); R3.wall2.material.color.setHex(gl ? 0x06ffa5 : 0xff4d6d);
+      r3Label(gl ? 'OVER THE LINE · ' + X.cm + ' cm' : 'NOT OVER · ' + X.cm + ' cm SHORT', gx - gs * 0.9, 0.2, Z3(PH / 2 + 8) - 0.9, gl ? '#06ffa5' : '#ff4d6d');
+    }
+  } else if (X.kind === 'goal' && X.reason === 'inplay') {           // the ball was nearly out: the line is lit up under it
+    if (r.ph === 'freeze' || r.ph === 'verdict') {
+      var ex = X3(X.x), ez = Z3(X.y);
+      if (X.vert) { var lz = X.y < PH / 2 ? -hw : hw; r3Flat(R3.lnWhite, ex - 2.5, lz - 0.035, ex + 2.5, lz + 0.035, 0.07); }
+      else { var lx2 = X.x < PW / 2 ? -hl : hl; r3Flat(R3.lnWhite, lx2 - 0.035, ez - 2.5, lx2 + 0.035, ez + 2.5, 0.07); }
+      r3Ring(0, ex, ez, 0x06ffa5, 0.9);
+      r3Label('STILL IN PLAY', ex, 0.2, ez + (X.vert ? (X.y < PH / 2 ? 1.1 : -1.1) : 1.1), '#06ffa5');
+    }
+  } else if (X.kind === 'hand' || (X.kind === 'goal' && X.reason === 'hand')) {
+    var hi = idx(X.p), hq = V.pl[hi];
+    if (r.ph !== 'verdict' && hq && !hq.off) {
+      r3Ring(0, X3(hq.x), Z3(hq.y), 0xff4d6d, pul());
+      if (ft >= 0) {
+        var ay = 0.17 + (X.z || 16) * KZ;                                   // the height of the ball when it met the arm
+        R3.mark.visible = true; R3.mark.position.set(X3(hq.x), ay, Z3(hq.y)); R3.mark.scale.setScalar(1 + 0.12 * Math.sin(t * 10));
+        R3.beam.visible = true; R3.beam.position.set(X3(hq.x), ay / 2, Z3(hq.y)); R3.beam.scale.set(1, ay, 1);
+        r3Label('HANDBALL', X3(hq.x), ay + 1.0, Z3(hq.y), '#ff4d6d');
+        if (ft > 0.9) r3Label((X.truth && X.truth.deliberate) ? 'ARM REACHES FOR THE BALL' : ((X.truth && X.truth.offence) ? 'ARM AWAY FROM THE BODY' : 'ARM BY HIS SIDE'), X3(hq.x), 0.35, Z3(hq.y) + 0.7, '#ffd23f', 2);
+      }
+    }
+    if (X.kind === 'hand' && X.box && ft >= 0) r3BoxOutline(X.team);
   } else {
-    var fi = idx(X.f || X.p), vi = idx(X.v);
+    var fi = idx(X.f || X.p), vi = idx(X.v), wi = idx(X.wrong);
     if (r.ph !== 'verdict') {
-      q = V.pl[fi]; if (q) r3Ring(0, X3(q.x), Z3(q.y), 0xff4d6d, 1.3 + 0.08 * Math.sin(t * 9));
-      q = V.pl[vi]; if (q) r3Ring(1, X3(q.x), Z3(q.y), 0xffd23f, 1.3);
-      if (ft >= 0 && V.pl[fi]) r3Label('FOUL', X3(V.pl[fi].x), 2.3, Z3(V.pl[fi].y), '#ff4d6d');
+      if (X.reason === 'identity') {
+        q = V.pl[wi]; if (q) r3Ring(0, X3(q.x), Z3(q.y), 0xff9f43, pul());
+        q = V.pl[fi]; if (q) r3Ring(1, X3(q.x), Z3(q.y), 0xff4d6d, 1.5);
+        q = V.pl[vi]; if (q) r3Ring(2, X3(q.x), Z3(q.y), 0xffd23f, 1.3);
+        if (ft >= 0) {
+          if (V.pl[wi]) r3Label('BOOKED BY THE REFEREE', X3(V.pl[wi].x), 2.3, Z3(V.pl[wi].y), '#ff9f43');
+          if (V.pl[fi]) r3Label(ft > 0.9 ? 'REAL OFFENDER' : 'FOUL', X3(V.pl[fi].x), 2.3, Z3(V.pl[fi].y), '#ff4d6d', 2);
+        }
+      } else {
+        q = V.pl[fi]; if (q) r3Ring(0, X3(q.x), Z3(q.y), 0xff4d6d, pul());
+        q = V.pl[vi]; if (q) r3Ring(1, X3(q.x), Z3(q.y), 0xffd23f, 1.3);
+        if (ft >= 0 && V.pl[fi]) r3Label(X.reason === 'dive' ? 'CONTACT?' : 'FOUL', X3(V.pl[fi].x), 2.3, Z3(V.pl[fi].y), '#ff4d6d');
+      }
     }
-    if (X.kind === 'foul' && X.reason === 'penalty' && ft >= 0) {
-      var bt = X.f.team.idx, bx0 = bt === 0 ? 0 : PW - BOXD, bx1 = bt === 0 ? BOXD : PW;
-      var ex0 = X3(bx0), ex1 = X3(bx1), z0 = Z3(BOXY0), z1 = Z3(BOXY1), g = R3.box.children;
-      R3.box.visible = true;
-      g[0].scale.set(ex1 - ex0, 0.14, 1); g[0].position.set((ex0 + ex1) / 2, 0, z0); g[1].scale.set(ex1 - ex0, 0.14, 1); g[1].position.set((ex0 + ex1) / 2, 0, z1);
-      g[2].scale.set(0.14, z1 - z0, 1); g[2].position.set(ex0, 0, (z0 + z1) / 2); g[3].scale.set(0.14, z1 - z0, 1); g[3].position.set(ex1, 0, (z0 + z1) / 2);
-      g.forEach(function (e) { e.rotation.z = 0; });
-      // the planes are flat on the ground: x scale = length along x, y scale = length along z
+    if (X.kind === 'foul' && (X.reason === 'penalty' || X.reason === 'dive') && ft >= 0) {
+      r3BoxOutline(X.f.team.idx);
       r3Ring(2, X3(X.x), Z3(X.y), 0xffffff, 0.45);
-      if (ft > 0.9) r3Label(X.truth.box ? 'INSIDE THE AREA' : 'OUTSIDE THE AREA', X3(X.x), 1.2, Z3(X.y) - 0.6, X.truth.box ? '#ffd23f' : '#ff9f43');
+      if (ft > 0.9) {
+        if (X.reason === 'dive') r3Label('NO CONTACT', X3(X.x), 1.2, Z3(X.y) - 0.6, '#ff9f43');
+        else r3Label(X.truth.box ? 'INSIDE THE AREA' : 'OUTSIDE THE AREA', X3(X.x), 1.2, Z3(X.y) - 0.6, X.truth.box ? '#ffd23f' : '#ff9f43');
+      }
     }
+  }
+}
+// the keeper stood in front of his line: the goal line is lit up and he is ringed
+function r3PenVar(V) {
+  var hl = PW / 2 * K3, gh = GOALH / 2 * K3, gk = M.pens.e ? V.pl[M.G.all.indexOf(M.pens.e.gk)] : null;
+  r3Flat(R3.lnWhite, hl - 0.05, -gh, hl + 0.05, gh, 0.07);
+  if (gk) {
+    r3Ring(0, X3(gk.x), Z3(gk.y), 0xff4d6d, 1.4);
+    if (M.pens.vchk.st >= 1) r3Label('OFF HIS LINE · ' + M.pens.vchk.cm + ' cm', X3(gk.x) - 0.6, 0.25, Z3(gk.y) + 0.9, '#ff4d6d');
   }
 }
 
@@ -5890,23 +6437,30 @@ function r3PensView(G) {
 function r3Draw(V, G, mode, dt, o) {
   r3Resize();
   r3Kits(V);
-  var i, t = o.t || 0;
+  var i, t = o.t || 0, rate = o.rate || 1, d = Math.min(dt, 0.05);
+  if (R3.dmode !== mode) { R3.dmode = mode; r3ResetFx(); }
+  if (o.review) r3ReviewBall(V, o.review);
+  r3Ball(V.ball, d, rate);
   for (i = 0; i < V.pl.length; i++) {
     var P = R3.pl[i], v = V.pl[i];
     if (!P) continue;
-    if (v.off) { P.g.visible = false; P.blob.visible = false; continue; }
-    P.g.visible = true; r3Pose(P, v, t);
+    if (v.off) { P.root.visible = false; continue; }
+    P.root.visible = true; r3Pose(P, v, d, t, rate);
   }
-  r3Ball(V.ball, dt);
+  R3.mood += ((o.review ? 1 : 0) - R3.mood) * (1 - Math.exp(-3 * d));
+  R3.S.hemi.intensity = R3.hemi0 - 0.34 * R3.mood; R3.S.sun.intensity = R3.sun0 - 0.26 * R3.mood;
+  r3Fx(V, G, mode, d, o);
   r3Camera(mode, V, G, dt, o);
   r3Overlays(V, G, mode, o, t);
+  R3.S.update(d);
+  r3Perf(dt);
   R3.rend.render(R3.scene, R3.cam);
 }
 function r3Show(on) {
   var cv = $('pitch3d');
   if (!cv || R3.shown === on) return;
   R3.shown = on; cv.classList.toggle('on', on);
-  if (!on) { R3.mode = ''; var lbl = $('varLbl'); if (lbl) lbl.classList.add('hidden'); }
+  if (!on) { R3.mode = ''; var lbl = $('varLbl'); if (lbl) lbl.classList.add('hidden'); var lb2 = $('varLbl2'); if (lb2) lb2.classList.add('hidden'); }
 }
 
 // ---- when to use it (called by the match runtime each frame) -------------------------------------------------------------------------------
@@ -5982,7 +6536,7 @@ function makeSummary(G, pens) {
     mode: M.mode, home: G.cfg.home, away: G.cfg.away, score: sc, pens: pens || null, winner: winner, goals: goals, st: st, diff: G.diff,
     maxDeficit: [M.maxDef[0], M.maxDef[1]], cupWon: false, cupFinished: false, players: M.players, roundName: M.roundName, lenSec: G.lenSec,
     how: G.result ? G.result.how : 'ft', motm: motmOf(G, winner), kits: [G.T[0].color, G.T[1].color], statsHTML: statsHTML(G),
-    rules: G.rules, ref: { cards: G.ref.cards.slice(), pens: G.ref.pens.slice(), pensScored: G.ref.pensScored.slice(), varChecks: G.ref.varChecks, varOver: G.ref.varOver, varGoalsOff: G.ref.varGoalsOff.slice() }
+    rules: G.rules, ref: { cards: G.ref.cards.slice(), pens: G.ref.pens.slice(), pensScored: G.ref.pensScored.slice(), varChecks: G.ref.varChecks, varOver: G.ref.varOver, varGoalsOff: G.ref.varGoalsOff.slice(), varBy: JSON.parse(JSON.stringify(G.ref.varBy || {})) }
   };
 }
 
@@ -6033,7 +6587,7 @@ function refereeHTML(sum) {
   var bits = [];
   if (R.cards.length) bits.push(R.cards.map(function (c) { return '<span class="cdot ' + (c.color === 'red' ? 'r' : 'y') + '"></span>' + esc(c.sname) + ' ' + c.minute + "'"; }).join(' · '));
   if (R.pens[0] + R.pens[1]) bits.push('Penalties: ' + esc(sum.home.name) + ' ' + R.pensScored[0] + '/' + R.pens[0] + ' · ' + esc(sum.away.name) + ' ' + R.pensScored[1] + '/' + R.pens[1]);
-  if (R.varChecks) bits.push('📺 VAR: ' + R.varChecks + (R.varChecks === 1 ? ' check' : ' checks') + (R.varOver ? ' · ' + R.varOver + (R.varOver === 1 ? ' goal' : ' goals') + ' ruled out' : ''));
+  if (R.varChecks) bits.push('📺 VAR: ' + R.varChecks + (R.varChecks === 1 ? ' check' : ' checks') + (R.varOver ? ' · ' + R.varOver + (R.varOver === 1 ? ' decision' : ' decisions') + ' changed' : '') + varBreakdown(R.varBy));
   return bits.length ? '<div class="note ref-note">' + bits.join('<br>') + '</div>' : '';
 }
 
@@ -6109,6 +6663,69 @@ function validCup(c) {
   } catch (e) { return false; }
 }
 
+var BOOT_ERR = [];
+function bootStep(name, fn) {
+  try { fn(); return true; }
+  catch (e) { BOOT_ERR.push(name + ': ' + (e && e.message ? e.message : e)); try { console.error('start-up step "' + name + '" failed', e); } catch (e2) {} return false; }
+}
+function lineupsClean(l) {
+  var o = {}, id;
+  if (!l || typeof l !== 'object' || l instanceof Array) return o;
+  for (id in l) {
+    var v = l[id];
+    if (v && typeof v === 'object' && v.s instanceof Array && v.s.length === 5 && v.s.every(function (n) { return typeof n === 'string'; })) {
+      o[id] = { s: v.s.slice(), b: (v.b instanceof Array ? v.b : []).filter(function (n) { return typeof n === 'string'; }).slice(0, 3) };
+    }
+  }
+  return o;
+}
+function bootLoad() {                                    // the saved settings and cup, checked as they are read
+  var s = lsGet(KEY_SET, null);
+  if (s && typeof s === 'object') { for (var k in UI.set) if (s[k] !== undefined) UI.set[k] = s[k]; }
+  UI.set.players = bootNum(UI.set.players, 1, 0, 2);
+  var dv0 = parseInt(UI.set.diff, 10);
+  UI.set.diff = (dv0 >= 0 && dv0 <= 3) || dv0 === CUSTOM_DIFF ? dv0 : 1;
+  UI.set.speed = spdClamp(UI.set.speed);
+  UI.set.cd = cdClean(UI.set.cd);
+  UI.set.keys = keysClean(UI.set.keys);
+  UI.set.lineups = lineupsClean(UI.set.lineups);
+  applyCustomDiff();
+  UI.set.style = bootNum(UI.set.style, 0, 0, 2);
+  UI.set.len = [120, 180, 300].indexOf(parseInt(UI.set.len, 10)) >= 0 ? parseInt(UI.set.len, 10) : 180;
+  UI.set.sound = UI.set.sound !== false;
+  UI.set.fx3d = UI.set.fx3d !== false;
+  var rr = UI.set.rules;
+  UI.set.rules = { fouls: !rr || rr.fouls !== false, offside: !rr || rr.offside !== false, vr: !rr || rr.vr !== false, busy: !!(rr && rr.busy) };
+  UI.set.cupPool = typeof UI.set.cupPool === 'string' ? UI.set.cupPool : 'all';
+  UI.you = teamBy(typeof UI.set.you === 'string' ? UI.set.you : '', 'c:Arsenal');
+  UI.opp = teamBy(typeof UI.set.opp === 'string' ? UI.set.opp : '', 'c:Man City');
+  if (UI.you === UI.opp && UI.teams.length > 1) UI.opp = UI.teams[1];
+  var cup = lsGet(KEY_CUP, null);
+  UI.cup = validCup(cup) ? cup : null;
+  if (!UI.cup && cup) { try { localStorage.removeItem(KEY_CUP); } catch (e) {} }
+  AUD.enabled = UI.set.sound;
+}
+function bootNote() {                                    // a start-up step failed: say so on the menu, with a way out
+  try {
+    var m = $('menu'), d = document.createElement('div');
+    d.className = 'panel'; d.style.cssText = 'border:1.5px solid #ff6b6b;margin-bottom:10px';
+    d.innerHTML = '<div class="note"><b>Start-up problem:</b> ' + esc(BOOT_ERR.join(' · ')) + '. Part of this page may not work. <button class="btn alt" id="bootReset" style="margin-left:8px">Reset saved settings</button></div>';
+    m.insertBefore(d, m.firstChild);
+    $('bootReset').onclick = function () { hardRefresh(true); };
+  } catch (e) {}
+}
+// asks the server which build is newest; a browser holding an older copy of this page is told so, with a one-tap update
+function checkUpdate() {
+  if (!window.fetch || !window.Promise || location.protocol === 'file:') return;
+  fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.json() : null; }).then(function (j) {
+    if (!j || typeof j.arcade !== 'number' || j.arcade <= BUILD.n) return;
+    var m = $('menu'), d = document.createElement('div');
+    d.className = 'panel'; d.style.cssText = 'border:1.5px solid #ffd23f;margin-bottom:10px';
+    d.innerHTML = '<div class="note"><b>🆕 A newer version of the Arcade is on the server</b> (build ' + j.arcade + '; this page is build ' + BUILD.n + '). <button class="btn" id="updNow" style="margin-left:8px">Update now</button></div>';
+    m.insertBefore(d, m.firstChild);
+    $('updNow').onclick = function () { hardRefresh(false); };
+  }).catch(function () {});
+}
 function boot() {
   try {
     if (!window.NOMDB) throw new Error('database.js did not load');
@@ -6119,56 +6736,54 @@ function boot() {
       '. Keep database.js in the same folder as this page.</div></div>';
     return;
   }
-  var s = lsGet(KEY_SET, null);
-  if (s && typeof s === 'object') { for (var k in UI.set) if (s[k] !== undefined) UI.set[k] = s[k]; }
-  UI.set.players = bootNum(UI.set.players, 1, 0, 2);
-  var dv0 = parseInt(UI.set.diff, 10);
-  UI.set.diff = (dv0 >= 0 && dv0 <= 3) || dv0 === CUSTOM_DIFF ? dv0 : 1;
-  UI.set.speed = spdClamp(UI.set.speed);
-  UI.set.cd = cdClean(UI.set.cd);
-  UI.set.keys = keysClean(UI.set.keys);
-  UI.set.lineups = (UI.set.lineups && typeof UI.set.lineups === 'object' && !(UI.set.lineups instanceof Array)) ? UI.set.lineups : {};
-  applyCustomDiff();
-  UI.set.style = bootNum(UI.set.style, 0, 0, 2);
-  UI.set.len = [120, 180, 300].indexOf(parseInt(UI.set.len, 10)) >= 0 ? parseInt(UI.set.len, 10) : 180;
-  UI.set.sound = UI.set.sound !== false;
-  UI.set.fx3d = UI.set.fx3d !== false;
-  var rr = UI.set.rules;
-  UI.set.rules = { fouls: !rr || rr.fouls !== false, offside: !rr || rr.offside !== false, vr: !rr || rr.vr !== false };
-  UI.set.cupPool = typeof UI.set.cupPool === 'string' ? UI.set.cupPool : 'all';
-  UI.you = teamBy(UI.set.you, 'c:Arsenal');
-  UI.opp = teamBy(UI.set.opp, 'c:Man City');
-  if (UI.you === UI.opp && UI.teams.length > 1) UI.opp = UI.teams[1];
-  var cup = lsGet(KEY_CUP, null);
-  UI.cup = validCup(cup) ? cup : null;
-  if (!UI.cup && cup) { try { localStorage.removeItem(KEY_CUP); } catch (e) {} }
-  AUD.enabled = UI.set.sound;
+  if (!bootStep('saved settings', bootLoad)) {           // unreadable saved data: start again from the defaults
+    try { UI.set = JSON.parse(SET_DEFAULT); localStorage.removeItem(KEY_SET); localStorage.removeItem(KEY_CUP); } catch (e0) {}
+    bootStep('default settings', bootLoad);
+  }
+  bootStep('pitch canvas', function () { initRender($('pitch')); });          // first, so a menu problem can never leave a match without a pitch
 
-  try { if (window.matchMedia && window.matchMedia('(pointer: coarse)').matches) document.body.classList.add('has-touch'); } catch (e2) {}
-  window.addEventListener('touchstart', function () { document.body.classList.add('has-touch'); }, { passive: true });
-
-  wireMenu(); wireTouch();
-  renderMenu();
-  initRender($('pitch'));
-  updateMuteBtns();
-
-  document.addEventListener('keydown', onKeyDown);
-  document.addEventListener('keyup', onKeyUp);
-  window.addEventListener('blur', function () { clearSrc(); clearTouch(); });
-  window.addEventListener('gamepadconnected', function () { PADS = true; });
-  try { var gp = navigator.getGamepads && navigator.getGamepads(); if (gp) for (var gi = 0; gi < gp.length; gi++) if (gp[gi]) PADS = true; } catch (e3) {}
-  document.addEventListener('visibilitychange', function () {
-    if (document.hidden && M && (M.state === 'play' || M.state === 'intro' || M.state === 'count' || M.state === 'replay' || M.state === 'pens' || M.state === 'var')) togglePause();
+  bootStep('touch check', function () {
+    try { if (window.matchMedia && window.matchMedia('(pointer: coarse)').matches) document.body.classList.add('has-touch'); } catch (e2) {}
+    window.addEventListener('touchstart', function () { document.body.classList.add('has-touch'); }, { passive: true });
   });
-  var firstTouch = function () { try { audInit(); } catch (e4) {} };
-  document.addEventListener('pointerdown', firstTouch, { once: true });
-  $('btnPause').onclick = function () { togglePause(); this.blur(); };
-  $('btnSub').onclick = function () { this.blur(); openSubsKey(); };
-  $('btnMute').onclick = function () { toggleMute(); this.blur(); };
-  $('navMute').onclick = function () { toggleMute(); this.blur(); };
-  $('skipBtn').onclick = function () { if (M && M.state === 'var') skipVar(); else endReplay(); this.blur(); };
-  $('stageWrap').addEventListener('pointerdown', function () { if (M && (M.state === 'intro' || M.state === 'count')) skipIntro(); });
+  bootStep('menu buttons', wireMenu);
+  bootStep('touch buttons', wireTouch);
+  if (!bootStep('menu', renderMenu)) {                   // a saved line-up, key map or difficulty can upset the menu: forget those and try once more
+    UI.set.lineups = {}; UI.set.keys = null; UI.set.cd = cdClean(null);
+    try { applyCustomDiff(); lsSet(KEY_SET, UI.set); } catch (e5) {}
+    bootStep('menu (again)', renderMenu);
+  }
+  bootStep('sound buttons', updateMuteBtns);
+
+  bootStep('keyboard', function () {
+    document.addEventListener('keydown', onKeyDown);
+    document.addEventListener('keyup', onKeyUp);
+    window.addEventListener('blur', function () { clearSrc(); clearTouch(); });
+  });
+  bootStep('gamepad', function () {
+    window.addEventListener('gamepadconnected', function () { PADS = true; });
+    try { var gp = navigator.getGamepads && navigator.getGamepads(); if (gp) for (var gi = 0; gi < gp.length; gi++) if (gp[gi]) PADS = true; } catch (e3) {}
+  });
+  bootStep('pause on hide', function () {
+    document.addEventListener('visibilitychange', function () {
+      if (document.hidden && M && (M.state === 'play' || M.state === 'intro' || M.state === 'count' || M.state === 'replay' || M.state === 'pens' || M.state === 'var')) togglePause();
+    });
+    var firstTouch = function () { try { audInit(); } catch (e4) {} };
+    document.addEventListener('pointerdown', firstTouch, { once: true });
+  });
+  bootStep('match buttons', function () {
+    $('btnPause').onclick = function () { togglePause(); this.blur(); };
+    $('btnSub').onclick = function () { this.blur(); openSubsKey(); };
+    $('btnMute').onclick = function () { toggleMute(); this.blur(); };
+    $('navMute').onclick = function () { toggleMute(); this.blur(); };
+    $('skipBtn').onclick = function () { if (M && M.state === 'var') skipVar(); else endReplay(); this.blur(); };
+    $('stageWrap').addEventListener('pointerdown', function () { if (M && (M.state === 'intro' || M.state === 'count')) skipIntro(); });
+  });
+  bootStep('build label', function () { $('buildTag').textContent = 'Build ' + BUILD.n + ' · ' + BUILD.date; });
+  if (BOOT_ERR.length) bootNote();
+  bootStep('update check', checkUpdate);
 }
+
 boot();
 </script>
 </body>

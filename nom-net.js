@@ -8,8 +8,24 @@
 (function () {
   window.NOM_ONLINE = navigator.onLine;
   if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+    var hadController = !!navigator.serviceWorker.controller;
     window.addEventListener('load', function () {
-      navigator.serviceWorker.register('sw.js').catch(function () {});
+      // updateViaCache none: the browser always asks the server whether sw.js changed, so a new version is picked up at once
+      navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(function (reg) {
+        try { reg.update(); } catch (e) {}
+      }).catch(function () {});
+    });
+    // a newer copy of the site took over while this page was open: offer a reload (never reload by itself, a match may be running)
+    navigator.serviceWorker.addEventListener('controllerchange', function () {
+      if (!hadController) { hadController = true; return; }       // the very first install is not an update
+      if (document.getElementById('nomUpdPill')) return;
+      var b = document.createElement('button');
+      b.id = 'nomUpdPill'; b.type = 'button';
+      b.textContent = '🆕 Updated: tap to load the new version';
+      b.style.cssText = 'position:fixed;left:10px;bottom:10px;z-index:99999;background:#06ffa5;color:#07120d;border:0;'
+        + 'border-radius:999px;padding:8px 13px;font:800 12px Nunito,Arial,sans-serif;cursor:pointer;box-shadow:0 2px 12px rgba(0,0,0,.4);';
+      b.onclick = function () { location.reload(); };
+      (document.body || document.documentElement).appendChild(b);
     });
   }
   function pill() {

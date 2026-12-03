@@ -2514,11 +2514,77 @@ var DATA_META = {
   }
 };
 
+// ── LIVE UPDATES ─────────────────────────────────────────────────────────────
+// dbupdate.js (the "Live updates" tab of database.html, plus a quiet background run from the hub pages) fetches
+// squads, stadium coordinates, managers and club histories from Wikidata / Wikipedia and keeps them in this
+// browser's localStorage under "nom_db_overlay". Every page that loads this file applies that overlay on top of
+// the built-in data above, so everything that reads NOMDB sees it. No overlay (never updated, storage blocked,
+// offline) means the built-in data is used exactly as it is.
+function nomNorm(s) {
+  s = String(s || '');
+  try { s = s.normalize('NFD').replace(/[̀-ͯ]/g, ''); } catch (e) {}
+  return s.toLowerCase().replace(/ø/g, 'o').replace(/ł/g, 'l').replace(/đ/g, 'd').replace(/ß/g, 'ss').replace(/æ/g, 'ae')
+          .replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim();
+}
+function nomApplyOverlay(ov) {
+  var out = { clubs: 0, added: 0, moved: 0 };
+  if (!ov || ov.v !== 1) return out;
+  var byKey = {};
+  DB.leagues.forEach(function (lg) { lg.clubs.forEach(function (c) { byKey[lg.id + '|' + c.name] = c; }); });
+  function has(c, name) { var n = nomNorm(name); return (c.players || []).some(function (p) { return nomNorm(p.name) === n; }); }
+  var k;
+  for (k in (ov.clubs || {})) {
+    var c = byKey[k], f = ov.clubs[k];
+    if (!c || !f) continue;
+    if (f.cap >= 500 && f.cap <= 250000 && (!c.cap || (f.cap >= c.cap * 0.5 && f.cap <= c.cap * 2))) c.cap = Math.round(f.cap);   // a number far from the reviewed one is more likely a bad Wikidata entry than a new stadium
+    if (typeof f.lat === 'number' && typeof f.lng === 'number' && isFinite(f.lat) && isFinite(f.lng)) { c.lat = f.lat; c.lng = f.lng; }
+    if (f.stadium) { if (!c.stadium) c.stadium = f.stadium; c.venue = f.stadium; }
+    if (f.manager) c.manager = f.manager;
+    if (f.blurb) c.blurb = f.blurb;
+    if (f.wiki) c.wiki = f.wiki;
+    if (f.founded && !c.founded) c.founded = f.founded;
+    c.live = f.at || 1;
+    out.clubs++;
+  }
+  (ov.moves || []).forEach(function (m) {
+    var a = byKey[m.from], b = byKey[m.to];
+    if (!a || !b || a === b) return;
+    var n = nomNorm(m.name), i = -1;
+    (a.players || []).forEach(function (p, j) { if (i < 0 && nomNorm(p.name) === n) i = j; });
+    if (i < 0 || has(b, m.name)) return;
+    var pl = a.players.splice(i, 1)[0];
+    pl.moved = 1;
+    (b.players = b.players || []).push(pl);
+    out.moved++;
+  });
+  for (k in (ov.adds || {})) {
+    var cl = byKey[k];
+    if (!cl) continue;
+    cl.players = cl.players || [];
+    (ov.adds[k] || []).forEach(function (p) {
+      if (!p || !p.name || has(cl, p.name)) return;
+      cl.players.push(p);
+      out.added++;
+    });
+  }
+  return out;
+}
+try {
+  var _ov = localStorage.getItem('nom_db_overlay');
+  if (_ov) {
+    _ov = JSON.parse(_ov);
+    var _r = nomApplyOverlay(_ov);
+    DATA_META.live = { when: _ov.when || 0, clubs: _r.clubs, added: _r.added, moved: _r.moved };
+  }
+} catch (e) {}
+
 window.NOMDB = {
   leagues: DB.leagues,
   nations: DB.nations,
   phrases: PHRASES,
   fill: nomFill,
   phrase: nomPhrase,
-  meta: DATA_META
+  meta: DATA_META,
+  norm: nomNorm,
+  applyOverlay: nomApplyOverlay
 };
